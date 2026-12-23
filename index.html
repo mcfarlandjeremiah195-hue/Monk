@@ -10,7 +10,7 @@ button{font:700 1.2em system-ui;padding:14px 28px;border:0;border-radius:12px;ba
 button:disabled{opacity:.6}
 canvas{display:block}
 </style></head><body>
-<main><h1>Monkey Tag VR</h1>
+<main><h1>Monkey Tag VR</h1><p>Version 3</p>
 <p>Push the ground or walls with your hands to move. Swing down and back, then let go to leap. Red apes are monsters. Run from them! If one tags you, you turn into a monster and tag everyone else. Right stick turns.</p>
 <p>Clear the space around you before you play.</p>
 <button id="go" disabled>Loading</button><p id="msg"></p><p><small>Ape model: “Free lethal ape type player model” by <a style="color:#ffc93c" href="https://sketchfab.com/3d-models/free-lethal-ape-type-player-model-e8ab5cafe82947a9b7f838e52adef33a">stvsr17</a>, <a style="color:#ffc93c" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Posed, resized and recolored in this game.</small></p></main>
@@ -99,7 +99,7 @@ new THREE.GLTFLoader().load('free_lethal_ape_type_player_model.glb',gltf=>{
   return {g,bones,turn,head:head.setY(head.y-low)};
  }
  for(const c of bots){scene.remove(c.g);Object.assign(c,build());}
- me3=build();armsOnly(me3);me3.g.visible=false;
+ me3.g.visible=false;
  newRound();
 },undefined,()=>{msg.textContent='Model did not load. Upload the .glb file next to index.html with the same name.';});
 
@@ -305,6 +305,8 @@ function update(dt,frame){
  }
  play(dt,me,taps);
  extras(dt,me,taps);
+ // hide any ape that is close enough to cover your eyes
+ for(const c of bots)c.g.visible=Math.hypot(c.g.position.x-me.x,c.g.position.z-me.z)>.8;
 }
 
 renderer.setAnimationLoop((t,frame)=>{
