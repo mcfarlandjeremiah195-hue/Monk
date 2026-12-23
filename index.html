@@ -11,10 +11,12 @@ button:disabled{opacity:.6}
 canvas{display:block}
 </style></head><body>
 <main><h1>Monkey Tag VR</h1>
-<p>Push the ground or walls with your hands to move. Swing down and back, then let go to leap. Touch the red monkeys to tag them. Right stick turns.</p>
+<p>Push the ground or walls with your hands to move. Swing down and back, then let go to leap. Red apes are monsters. Run from them! If one tags you, you turn into a monster and tag everyone else. Right stick turns.</p>
 <p>Clear the space around you before you play.</p>
-<button id="go" disabled>Loading</button><p id="msg"></p></main>
+<button id="go" disabled>Loading</button><p id="msg"></p><p><small>Ape model: “Free lethal ape type player model” by <a style="color:#ffc93c" href="https://sketchfab.com/3d-models/free-lethal-ape-type-player-model-e8ab5cafe82947a9b7f838e52adef33a">stvsr17</a>, <a style="color:#ffc93c" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Posed, resized and recolored in this game.</small></p></main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
 <script>
 const go=document.getElementById('go'),msg=document.getElementById('msg');
 const V=THREE.Vector3;
@@ -43,21 +45,119 @@ box(0,-.5,0,40,1,40,0x4f9a45);
  box(x,5.2,z,3,.4,3,0x2f7d32);
  box(x+1.6,.4+(i%3)*.4,z+1,1.6,.8+(i%3)*.8,1.6,0xb08150);
 });
+[[-14,-12],[14,10],[-13,13],[13,-13],[0,11]].forEach(([x,z])=>{box(x,3,z,1.2,6,1.2,0x7a4a26);box(x,6.2,z,3.5,.4,3.5,0x2f7d32);});
+box(-9,1,-1,.6,2,5,0x6b5b4a);box(9,1.5,-1,.6,3,4,0x6b5b4a);
 box(0,1,-5,4,.3,2,0xb08150);box(3,2,-3,2,.3,2,0xb08150);
 
 const hands=[0,1].map(i=>{
  const grip=renderer.xr.getControllerGrip(i);rig.add(grip);
  const pad=new THREE.Mesh(new THREE.SphereGeometry(.09,12,10),mat(0x8a5a33));
  scene.add(pad);
- return {grip,pad,anchor:null};
+ const h={grip,pad,anchor:null,side:i?'right':'left'};
+ grip.addEventListener('connected',e=>h.side=e.data.handedness);
+ return h;
 });
-const runners=[[-3,-8],[8,8],[-10,0]].map(([x,z])=>{
- const g=new THREE.Group();
- const b=new THREE.Mesh(new THREE.SphereGeometry(.4,14,12),mat(0xd8392b));
- const h=new THREE.Mesh(new THREE.SphereGeometry(.25,14,12),mat(0xd8392b));h.position.y=.5;
- g.add(b,h);g.position.set(x,.4,z);scene.add(g);
- return {g,a:Math.random()*6};
-});
+// Characters: your ape model, with plain balls as a backup
+function findBones(root){
+ const o={};
+ root.traverse(n=>{
+  if(n.isMesh)n.frustumCulled=false;
+  const m=n.name.match(/^Bone_?(002|004|005|006)_?([LR])?_/);
+  if(m&&!/end/.test(n.name))o[m[1]+(m[2]||'')]=n;
+ });
+ for(const k in o)o[k].userData.rest=o[k].quaternion.clone();
+ return o;
+}
+const wp=o=>o.getWorldPosition(new V());
+function makeChar(color){
+ const g=new THREE.Group();scene.add(g);
+ const b=new THREE.Mesh(new THREE.SphereGeometry(.4,14,12),mat(color));b.position.y=.5;g.add(b);
+ return {g,bones:null};
+}
+const bots=[[0,-10],[8,8],[-10,0],[10,-6],[-6,12]].map(([x,z])=>Object.assign(makeChar(0x8a5a33),{home:[x,z],a:Math.random()*6,monster:false,step:0}));
+let me3=null;
+function paint(c,red){
+ c.g.traverse(n=>{if(n.isMesh){
+  if(!n.userData.base){n.material=n.material.clone();n.userData.base=n.material.color.clone();}
+  n.material.color.copy(n.userData.base);
+  if(red)n.material.color.setRGB(1,.12,.08);
+ }});
+}
+new THREE.GLTFLoader().load('free_lethal_ape_type_player_model.glb',gltf=>{
+ const model=gltf.scene;model.updateMatrixWorld(true);
+ const found=findBones(model);
+ const L=wp(found['006L']),R=wp(found['006R']),across=R.clone().sub(L);
+ const size=1.5/across.length(),yaw=Math.atan2(across.z,across.x);
+ function build(){
+  const copy=THREE.SkeletonUtils.clone(model);
+  const turn=new THREE.Group(),g=new THREE.Group();
+  turn.add(copy);turn.rotation.y=yaw;turn.scale.setScalar(size);g.add(turn);
+  g.updateMatrixWorld(true);
+  const bones=findBones(copy),head=wp(bones['002']);
+  let low=Infinity;copy.traverse(n=>{if(n.isBone)low=Math.min(low,wp(n).y);});
+  turn.position.y=-low;scene.add(g);
+  return {g,bones,turn,head:head.setY(head.y-low)};
+ }
+ for(const c of bots){scene.remove(c.g);Object.assign(c,build());}
+ me3=build();me3.bones['002'].scale.setScalar(.01);me3.g.visible=false;
+ newRound();
+},undefined,()=>{msg.textContent='Model did not load. Upload the .glb file next to index.html with the same name.';});
+
+// Bend an arm so the hand reaches the controller
+function reach(bones,k,target){
+ const hand=bones['006'+k],joints=[bones['005'+k],bones['004'+k]];
+ joints.forEach(j=>j.quaternion.copy(j.userData.rest));
+ for(let i=0;i<8;i++)for(const j of joints){
+  j.updateWorldMatrix(true,true);
+  const o=wp(j),from=wp(hand).sub(o).normalize(),to=target.clone().sub(o).normalize();
+  const q=new THREE.Quaternion().setFromUnitVectors(from,to);
+  const world=j.getWorldQuaternion(new THREE.Quaternion());
+  const parent=j.parent.getWorldQuaternion(new THREE.Quaternion());
+  j.quaternion.copy(parent.invert().multiply(q).multiply(world));
+ }
+}
+
+let infected=false,grace=5,over=0;
+function newRound(){
+ infected=false;grace=5;over=0;
+ bots.forEach((c,i)=>{c.monster=i===0;c.g.position.set(c.home[0],0,c.home[1]);paint(c,c.monster);});
+ if(me3)paint(me3,false);
+ drawScore();
+}
+function buzz(){
+ const s=renderer.xr.getSession();if(!s)return;
+ for(const i of s.inputSources){const a=i.gamepad&&i.gamepad.hapticActuators;if(a&&a[0])a[0].pulse(.8,150);}
+}
+function play(dt,me,taps){
+ grace-=dt;
+ if(over){over-=dt;if(over<=0)newRound();return;}
+ const apes=bots.filter(c=>!c.monster);
+ for(const c of bots){
+  const p=c.g.position;
+  const foes=c.monster?apes.map(o=>o.g.position).concat(infected?[]:[me]):bots.filter(o=>o.monster).map(o=>o.g.position).concat(infected?[me]:[]);
+  let near=null,d=Infinity;
+  for(const f of foes){const x=Math.hypot(f.x-p.x,f.z-p.z);if(x<d){d=x;near=f;}}
+  if(near&&(c.monster||d<8))c.a=Math.atan2(near.z-p.z,near.x-p.x)+(c.monster?0:Math.PI);
+  else c.a+=(Math.random()-.5)*.2;
+  if(!(c.monster&&grace>0)){
+   const speed=c.monster?2.1:1.8;
+   p.x=THREE.MathUtils.clamp(p.x+Math.cos(c.a)*speed*dt,-18,18);
+   p.z=THREE.MathUtils.clamp(p.z+Math.sin(c.a)*speed*dt,-18,18);
+   const q=new V(p.x,.6,p.z),hit=touch(q,.45);
+   if(hit){p.x=hit.pos.x;p.z=hit.pos.z;c.a+=1.2*dt*8;}
+  }
+  c.g.rotation.y=Math.atan2(-Math.cos(c.a),-Math.sin(c.a));
+  c.step+=dt*9;p.y=Math.abs(Math.sin(c.step))*.12;
+ }
+ if(grace>0)return;
+ const body=c=>c.g.position.clone().setY(c.g.position.y+.6);
+ for(const m of bots.filter(c=>c.monster)){
+  for(const c of apes)if(!c.monster&&m.g.position.distanceTo(c.g.position)<.9){c.monster=true;paint(c,true);drawScore();}
+  if(!infected&&body(m).distanceTo(me)<1){infected=true;grace=3;if(me3)paint(me3,true);buzz();drawScore();}
+ }
+ if(infected)for(const c of apes)if(!c.monster&&taps.some(t=>t.distanceTo(body(c))<.65)){c.monster=true;paint(c,true);score++;buzz();drawScore();}
+ if(infected&&bots.every(c=>c.monster)){over=5;drawScore();}
+}
 
 const sign=document.createElement('canvas');sign.width=512;sign.height=128;
 const tex=new THREE.CanvasTexture(sign);
@@ -67,9 +167,10 @@ let score=0;
 function drawScore(){
  const c=sign.getContext('2d');c.fillStyle='#12402f';c.fillRect(0,0,512,128);
  c.fillStyle='#ffc93c';c.font='bold 64px sans-serif';c.textAlign='center';
- c.fillText('Tags: '+score,256,86);tex.needsUpdate=true;
+ c.font='bold 40px sans-serif';
+ c.fillText(over?'All monsters! New round soon':infected?'You are a monster! Tag them':'Run from the red apes!',256,55);
+ c.fillText('Apes left: '+(bots.filter(b=>!b.monster).length+(infected?0:1))+'   Your tags: '+score,256,105);tex.needsUpdate=true;
 }
-drawScore();
 
 // Returns a corrected position if a ball of radius r touches a solid
 function touch(p,r){
@@ -91,7 +192,7 @@ function touch(p,r){
 
 const vel=new V(),history=[];
 let last=0,turned=false,wasTouching=false,head=new V(0,1.6,0);
-function respawn(){rig.position.set(0,0,0);vel.set(0,0,0);history.length=0;hands.forEach(h=>h.anchor=null);}
+function respawn(){newRound();rig.position.set(0,0,0);vel.set(0,0,0);history.length=0;hands.forEach(h=>h.anchor=null);}
 
 function update(dt,frame){
  const pose=frame.getViewerPose(renderer.xr.getReferenceSpace());
@@ -135,7 +236,7 @@ function update(dt,frame){
    if(hit.n.y>.7&&!n){vel.x*=.9;vel.z*=.9;}
   }
  }
- if(rig.position.y<-10)respawn();
+ if(rig.position.y<-10){rig.position.set(0,0,0);vel.set(0,0,0);}
 
  // snap turn around the player's head
  let x=0;
@@ -148,24 +249,27 @@ function update(dt,frame){
   hands.forEach(h=>h.anchor=null);turned=true;
  }else if(Math.abs(x)<.3)turned=false;
 
- for(const h of hands){
-  h.pad.visible=h.grip.visible;
-  const raw=local(h.grip.position).add(rig.position);
-  h.pad.position.copy(h.anchor||raw);
-  for(const r of runners)if(h.grip.visible&&raw.distanceTo(r.g.position)<.55){
-   score++;drawScore();
-   r.g.position.set(Math.random()*30-15,.4,Math.random()*30-15);
-   const gp=renderer.xr.getSession().inputSources;
-   for(const s of gp){const a=s.gamepad&&s.gamepad.hapticActuators;if(a&&a[0])a[0].pulse(.8,120);}
-  }
- }
  const me=local(head).add(rig.position);
- for(const r of runners){
-  const p=r.g.position,away=Math.atan2(p.z-me.z,p.x-me.x);
-  r.a=Math.hypot(p.x-me.x,p.z-me.z)<6?away:r.a+(Math.random()-.5)*.2;
-  p.x+=Math.cos(r.a)*1.6*dt;p.z+=Math.sin(r.a)*1.6*dt;
-  if(Math.abs(p.x)>18||Math.abs(p.z)>18){p.x=THREE.MathUtils.clamp(p.x,-18,18);p.z=THREE.MathUtils.clamp(p.z,-18,18);r.a+=2;}
+ const taps=[];
+ const q=renderer.xr.getCamera(camera).quaternion;
+ const look=new V(0,0,-1).applyQuaternion(q);
+ const yaw=Math.atan2(-look.x,-look.z);
+ if(me3){
+  me3.g.visible=true;
+  me3.g.rotation.y=yaw;
+  const offset=me3.head.clone().add(new V(0,0,-.12)).applyAxisAngle(new V(0,1,0),yaw);
+  me3.g.position.copy(me).sub(offset);
+  me3.g.updateMatrixWorld(true);
  }
+ for(const h of hands){
+  h.pad.visible=h.grip.visible&&!me3;
+  if(!h.grip.visible)continue;
+  const raw=local(h.grip.position).add(rig.position);
+  const at=h.anchor||raw;
+  h.pad.position.copy(at);taps.push(raw);
+  if(me3)reach(me3.bones,h.side==='right'?'R':'L',at);
+ }
+ play(dt,me,taps);
 }
 
 renderer.setAnimationLoop((t,frame)=>{
