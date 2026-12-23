@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Monkey Tag VR</title>
+<style>
+html,body{margin:0;background:#12402f;color:#fff6d8;font:18px/1.5 system-ui,sans-serif}
+main{max-width:30em;margin:auto;padding:24px}
+h1{font-size:2.4em;margin:0}
+button{font:700 1.2em system-ui;padding:14px 28px;border:0;border-radius:12px;background:#ffc93c;color:#222}
+button:disabled{opacity:.6}
+canvas{display:block}
+</style></head><body>
+<main><h1>Monkey Tag VR</h1>
+<p>Push the ground or walls with your hands to move. Swing down and back, then let go to leap. Touch the red monkeys to tag them. Right stick turns.</p>
+<p>Clear the space around you before you play.</p>
+<button id="go" disabled>Loading</button><p id="msg"></p></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const go=document.getElementById('go'),msg=document.getElementById('msg');
+const V=THREE.Vector3;
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.xr.enabled=true;
+renderer.xr.setReferenceSpaceType('local-floor');
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x8fd3ff);
+scene.fog=new THREE.Fog(0x8fd3ff,25,60);
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.05,100);
+const rig=new THREE.Group();rig.add(camera);scene.add(rig);
+scene.add(new THREE.HemisphereLight(0xffffff,0x446633,1));
+const sun=new THREE.DirectionalLight(0xffffff,.6);sun.position.set(5,10,3);scene.add(sun);
+const mat=c=>new THREE.MeshLambertMaterial({color:c});
+const solids=[];
+function box(x,y,z,w,h,d,c){
+ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));
+ m.position.set(x,y,z);scene.add(m);
+ solids.push(new THREE.Box3().setFromCenterAndSize(m.position,new V(w,h,d)));
+}
+box(0,-.5,0,40,1,40,0x4f9a45);
+[[0,-20,40,1],[0,20,40,1],[-20,0,1,40],[20,0,1,40]].forEach(a=>box(a[0],3,a[1],a[2],6,a[3],0x6b5b4a));
+[[-5,-5],[5,-7],[-8,6],[7,5],[0,-12],[12,-2]].forEach(([x,z],i)=>{
+ box(x,2.5,z,1,5,1,0x7a4a26);
+ box(x,5.2,z,3,.4,3,0x2f7d32);
+ box(x+1.6,.4+(i%3)*.4,z+1,1.6,.8+(i%3)*.8,1.6,0xb08150);
+});
+box(0,1,-5,4,.3,2,0xb08150);box(3,2,-3,2,.3,2,0xb08150);
+
+const hands=[0,1].map(i=>{
+ const grip=renderer.xr.getControllerGrip(i);rig.add(grip);
+ const pad=new THREE.Mesh(new THREE.SphereGeometry(.09,12,10),mat(0x8a5a33));
+ scene.add(pad);
+ return {grip,pad,anchor:null};
+});
+const runners=[[-3,-8],[8,8],[-10,0]].map(([x,z])=>{
+ const g=new THREE.Group();
+ const b=new THREE.Mesh(new THREE.SphereGeometry(.4,14,12),mat(0xd8392b));
+ const h=new THREE.Mesh(new THREE.SphereGeometry(.25,14,12),mat(0xd8392b));h.position.y=.5;
+ g.add(b,h);g.position.set(x,.4,z);scene.add(g);
+ return {g,a:Math.random()*6};
+});
+
+const sign=document.createElement('canvas');sign.width=512;sign.height=128;
+const tex=new THREE.CanvasTexture(sign);
+const board=new THREE.Mesh(new THREE.PlaneGeometry(3,.75),new THREE.MeshBasicMaterial({map:tex}));
+board.position.set(0,2.4,-4);scene.add(board);
+let score=0;
+function drawScore(){
+ const c=sign.getContext('2d');c.fillStyle='#12402f';c.fillRect(0,0,512,128);
+ c.fillStyle='#ffc93c';c.font='bold 64px sans-serif';c.textAlign='center';
+ c.fillText('Tags: '+score,256,86);tex.needsUpdate=true;
+}
+drawScore();
+
+// Returns a corrected position if a ball of radius r touches a solid
+function touch(p,r){
+ for(const b of solids){
+  const c=b.clampPoint(p,new V()),n=p.clone().sub(c),d=n.length();
+  if(d>=r)continue;
+  if(d>1e-5){n.divideScalar(d);return {pos:c.addScaledVector(n,r-.005),n};}
+  let best=null;
+  for(const k of ['x','y','z'])for(const s of [-1,1]){
+   const depth=s>0?b.max[k]-p[k]:p[k]-b.min[k];
+   if(!best||depth<best.depth)best={depth,k,s};
+  }
+  const out=p.clone();out[best.k]=(best.s>0?b.max[best.k]:b.min[best.k])+best.s*(r-.005);
+  const nn=new V();nn[best.k]=best.s;
+  return {pos:out,n:nn};
+ }
+ return null;
+}
+
+const vel=new V(),history=[];
+let last=0,turned=false,wasTouching=false,head=new V(0,1.6,0);
+function respawn(){rig.position.set(0,0,0);vel.set(0,0,0);history.length=0;hands.forEach(h=>h.anchor=null);}
+
+function update(dt,frame){
+ const pose=frame.getViewerPose(renderer.xr.getReferenceSpace());
+ if(pose){const p=pose.transform.position;head.set(p.x,p.y,p.z);}
+ const before=rig.position.clone();
+ const local=v=>v.clone().applyQuaternion(rig.quaternion);
+
+ vel.y-=9.8*dt;
+ rig.position.addScaledVector(vel,dt);
+
+ const push=new V();let n=0;
+ for(const h of hands){
+  if(!h.grip.visible){h.anchor=null;continue;}
+  const want=local(h.grip.position).add(rig.position);
+  // while gripping, ignore the body's own drift this frame
+  const test=h.anchor?local(h.grip.position).add(before):want;
+  const hit=touch(test,.09);
+  if(!hit){h.anchor=null;continue;}
+  if(!h.anchor)h.anchor=hit.pos.clone();
+  push.add(h.anchor.clone().sub(local(h.grip.position).add(before)));n++;
+ }
+ if(n){
+  rig.position.copy(before).addScaledVector(push,1/n);
+  vel.set(0,0,0);
+  history.push(rig.position.clone().sub(before).divideScalar(dt));
+  if(history.length>8)history.shift();
+  wasTouching=true;
+ }else if(wasTouching){
+  vel.set(0,0,0);history.forEach(v=>vel.add(v));
+  vel.divideScalar(history.length||1).multiplyScalar(1.2).clampLength(0,8);
+  history.length=0;wasTouching=false;
+ }
+
+ // head and body collision
+ for(const [drop,r] of [[0,.18],[.45,.2]]){
+  for(let i=0;i<3;i++){
+   const p=local(head).add(rig.position);p.y-=drop;
+   const hit=touch(p,r);if(!hit)break;
+   rig.position.add(hit.pos.sub(p));
+   const into=vel.dot(hit.n);if(into<0)vel.addScaledVector(hit.n,-into);
+   if(hit.n.y>.7&&!n){vel.x*=.9;vel.z*=.9;}
+  }
+ }
+ if(rig.position.y<-10)respawn();
+
+ // snap turn around the player's head
+ let x=0;
+ for(const s of renderer.xr.getSession().inputSources)
+  if(s.handedness==='right'&&s.gamepad)x=s.gamepad.axes[2]||0;
+ if(Math.abs(x)>.7&&!turned){
+  const old=local(head);
+  rig.rotation.y-=Math.sign(x)*Math.PI/6;
+  rig.position.add(old.sub(local(head)));
+  hands.forEach(h=>h.anchor=null);turned=true;
+ }else if(Math.abs(x)<.3)turned=false;
+
+ for(const h of hands){
+  h.pad.visible=h.grip.visible;
+  const raw=local(h.grip.position).add(rig.position);
+  h.pad.position.copy(h.anchor||raw);
+  for(const r of runners)if(h.grip.visible&&raw.distanceTo(r.g.position)<.55){
+   score++;drawScore();
+   r.g.position.set(Math.random()*30-15,.4,Math.random()*30-15);
+   const gp=renderer.xr.getSession().inputSources;
+   for(const s of gp){const a=s.gamepad&&s.gamepad.hapticActuators;if(a&&a[0])a[0].pulse(.8,120);}
+  }
+ }
+ const me=local(head).add(rig.position);
+ for(const r of runners){
+  const p=r.g.position,away=Math.atan2(p.z-me.z,p.x-me.x);
+  r.a=Math.hypot(p.x-me.x,p.z-me.z)<6?away:r.a+(Math.random()-.5)*.2;
+  p.x+=Math.cos(r.a)*1.6*dt;p.z+=Math.sin(r.a)*1.6*dt;
+  if(Math.abs(p.x)>18||Math.abs(p.z)>18){p.x=THREE.MathUtils.clamp(p.x,-18,18);p.z=THREE.MathUtils.clamp(p.z,-18,18);r.a+=2;}
+ }
+}
+
+renderer.setAnimationLoop((t,frame)=>{
+ const dt=Math.min((t-last)/1000,1/30)||0;last=t;
+ if(frame&&dt){update(dt,frame);renderer.render(scene,camera);}
+});
+
+async function start(){
+ try{
+  const s=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor']});
+  document.body.appendChild(renderer.domElement);
+  renderer.domElement.style.display='none';
+  s.addEventListener('end',()=>renderer.domElement.remove());
+  respawn();
+  await renderer.xr.setSession(s);
+ }catch(e){msg.textContent='VR did not start: '+e.message;}
+}
+function noVR(){go.textContent='VR not available here';msg.textContent='Open this page in your VR headset’s web browser, from an https link.';}
+if(navigator.xr)navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
+ if(!ok)return noVR();
+ go.disabled=false;go.textContent='Play in VR';go.onclick=start;
+}).catch(noVR);
+else noVR();
+</script></body></html>
