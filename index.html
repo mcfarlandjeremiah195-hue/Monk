@@ -87,7 +87,7 @@ new THREE.GLTFLoader().load('free_lethal_ape_type_player_model.glb',gltf=>{
  const model=gltf.scene;model.updateMatrixWorld(true);
  const found=findBones(model);
  const L=wp(found['006L']),R=wp(found['006R']),across=R.clone().sub(L);
- const size=1.5/across.length(),yaw=Math.atan2(across.z,across.x);
+ const size=1.15/across.length(),yaw=Math.atan2(across.z,across.x);
  function build(){
   const copy=THREE.SkeletonUtils.clone(model);
   const turn=new THREE.Group(),g=new THREE.Group();
@@ -99,9 +99,43 @@ new THREE.GLTFLoader().load('free_lethal_ape_type_player_model.glb',gltf=>{
   return {g,bones,turn,head:head.setY(head.y-low)};
  }
  for(const c of bots){scene.remove(c.g);Object.assign(c,build());}
- me3=build();me3.bones['002'].scale.setScalar(.01);me3.g.visible=false;
+ me3=build();armsOnly(me3);me3.g.visible=false;
  newRound();
 },undefined,()=>{msg.textContent='Model did not load. Upload the .glb file next to index.html with the same name.';});
+
+// First person: keep only the arm triangles so nothing covers your eyes
+function armsOnly(c){
+ const arm=new Set();
+ for(const k of ['005L','005R'])c.bones[k].traverse(n=>arm.add(n));
+ c.turn.traverse(n=>{
+  if(!n.isMesh)return;
+  if(!n.isSkinnedMesh){n.visible=false;return;}
+  const geo=n.geometry.clone(),ji=geo.attributes.skinIndex,w=geo.attributes.skinWeight;
+  const onArm=v=>{let sum=0;for(let k=0;k<4;k++){const c4=['getX','getY','getZ','getW'][k];if(arm.has(n.skeleton.bones[ji[c4](v)]))sum+=w[c4](v);}return sum>.5*(w.getX(v)+w.getY(v)+w.getZ(v)+w.getW(v));};
+  const idx=geo.index?Array.from(geo.index.array):[...Array(ji.count).keys()],keep=[];
+  for(let i=0;i<idx.length;i+=3){const t=idx.slice(i,i+3);if(t.every(onArm))keep.push(...t);}
+  geo.setIndex(keep);n.geometry=geo;
+ });
+}
+
+// Bananas to collect and pink pads that launch you
+let bananas=0;
+const fruit=[[0,2,-5],[3,2.8,-3],[-5,6,-5],[5,6,-7],[-14,7,-12],[14,7,10],[-9,2.6,-1],[9,3.7,-1],[0,1,8],[-16,1,4]].map(p=>{
+ const m=new THREE.Mesh(new THREE.TorusGeometry(.18,.06,8,12,Math.PI),mat(0xffe135));
+ m.position.set(...p);scene.add(m);return m;
+});
+const pads=[[-3,4],[10,4],[-12,-7],[3,-15]].map(([x,z])=>{
+ const m=new THREE.Mesh(new THREE.CylinderGeometry(.8,.8,.12,16),mat(0xff5fb0));
+ m.position.set(x,.06,z);scene.add(m);return m;
+});
+function extras(dt,me,taps){
+ for(const f of fruit){
+  f.rotation.y+=dt*2;
+  if(f.visible&&(taps.some(t=>t.distanceTo(f.position)<.4)||me.distanceTo(f.position)<.6)){f.visible=false;bananas++;buzz();drawScore();}
+ }
+ if(fruit.every(f=>!f.visible))fruit.forEach(f=>f.visible=true);
+ for(const p of pads)if(Math.hypot(me.x-p.position.x,me.z-p.position.z)<.9&&me.y<1.4&&vel.y<=0){vel.y=8;buzz();}
+}
 
 // Bend an arm so the hand reaches the controller
 function reach(bones,k,target){
@@ -169,7 +203,7 @@ function drawScore(){
  c.fillStyle='#ffc93c';c.font='bold 64px sans-serif';c.textAlign='center';
  c.font='bold 40px sans-serif';
  c.fillText(over?'All monsters! New round soon':infected?'You are a monster! Tag them':'Run from the red apes!',256,55);
- c.fillText('Apes left: '+(bots.filter(b=>!b.monster).length+(infected?0:1))+'   Your tags: '+score,256,105);tex.needsUpdate=true;
+ c.fillText('Apes left: '+(bots.filter(b=>!b.monster).length+(infected?0:1))+'  Tags: '+score+'  Bananas: '+bananas,256,105);tex.needsUpdate=true;
 }
 
 // Returns a corrected position if a ball of radius r touches a solid
@@ -270,6 +304,7 @@ function update(dt,frame){
   if(me3)reach(me3.bones,h.side==='right'?'R':'L',at);
  }
  play(dt,me,taps);
+ extras(dt,me,taps);
 }
 
 renderer.setAnimationLoop((t,frame)=>{
