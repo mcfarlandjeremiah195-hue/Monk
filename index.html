@@ -1,414 +1,106 @@
-<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Monkey Tag VR</title>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Courtwork XR Basketball</title>
 <style>
-html,body{margin:0;background:#12402f;color:#fff6d8;font:18px/1.5 system-ui,sans-serif}
-main{max-width:30em;margin:auto;padding:24px}
-h1{font-size:2.4em;margin:0}
-button{font:700 1.2em system-ui;padding:14px 28px;border:0;border-radius:12px;background:#ffc93c;color:#222}
-button:disabled{opacity:.6}
-canvas{display:block}
-</style></head><body>
-<main><h1>Monkey Tag VR</h1><p>Version 5. Phone: left side moves, right side turns. Lure monsters into cheese!</p>
-<p>Push the ground or walls with your hands to move. Swing down and back, then let go to leap. Red apes are monsters. Run from them! If one tags you, you turn into a monster and tag everyone else. Right stick turns.</p>
-<p>Clear the space around you before you play.</p>
-<button id="go" disabled>Loading</button><p><button id="mk">Make room</button></p><p><input id="code" maxlength="6" placeholder="Room code" style="font-size:1.2em;width:8em;padding:10px"> <button id="jn">Join</button></p><p id="net">No room: you play against computer apes.</p><p><button id="ph">Play on phone</button></p><p id="msg"></p><p><small>Credits: “Gorilla Tag Horror Walking Guy” by TOZO GTH (Sketchfab). “Roblox baseplate (STUD TEXTURE)” by <a style="color:#ffc93c" href="https://sketchfab.com/3d-models/roblox-baseplate-stud-texture-06add03324364ab3b68d4c6a1ae7e953">Your cat</a>, <a style="color:#ffc93c" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, tiled here.</small></p></main>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script>
-const go=document.getElementById('go'),msg=document.getElementById('msg');
-const V=THREE.Vector3;
-const renderer=new THREE.WebGLRenderer({antialias:true});
-renderer.setSize(innerWidth,innerHeight);
-renderer.xr.enabled=true;
-renderer.xr.setReferenceSpaceType('local-floor');
-const scene=new THREE.Scene();
-scene.background=new THREE.Color(0x8fd3ff);
-scene.fog=new THREE.Fog(0x8fd3ff,25,60);
-const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.05,100);
-const rig=new THREE.Group();rig.add(camera);scene.add(rig);
-scene.add(new THREE.HemisphereLight(0xffffff,0x446633,1));
-const sun=new THREE.DirectionalLight(0xffffff,.6);sun.position.set(5,10,3);scene.add(sun);
-const mat=c=>new THREE.MeshLambertMaterial({color:c});
-const solids=[];
-function box(x,y,z,w,h,d,c){
- const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));
- m.position.set(x,y,z);scene.add(m);
- solids.push(new THREE.Box3().setFromCenterAndSize(m.position,new V(w,h,d)));
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#10151d;font-family:system-ui,Arial;color:#fff}
+#hud{position:fixed;top:12px;left:12px;z-index:5;background:#10151ddd;padding:12px 14px;border:1px solid #ffffff30;border-radius:12px;max-width:300px}
+#score{font-size:22px;font-weight:800;color:#ffb45c}#hud small{display:block;color:#d4deeb;line-height:1.4;margin-top:5px}
+#start{position:fixed;inset:0;display:grid;place-items:center;z-index:10;background:#07101dcc}
+#panel{width:min(88vw,440px);padding:24px;border-radius:18px;background:#111c2bee;border:1px solid #ffffff35}
+button{border:0;border-radius:12px;padding:13px 18px;font-weight:800;font-size:16px;background:#ff8a24;color:#171717;cursor:pointer}
+#enter{width:100%;margin-top:12px}#status{font-size:13px;color:#cbd5e1;margin-top:12px;line-height:1.4}
+</style>
+</head><body>
+<div id="hud"><b>COURTWORK XR</b><div id="score">SCORE 0</div><small>VR: Left stick move, right stick turn. Hold GRIP to grab; release GRIP to throw. AI defender guards you.<br>Desktop preview: click to pick up, click again to shoot.</small></div>
+<div id="start"><div id="panel"><h1>COURTWORK XR</h1><p>Basketball in WebXR. Enter the court, grab the ball and shoot. A defensive AI player will track your position and contest shots.</p><button id="enter">ENTER COURT</button><div id="status">Open this HTTPS page in Meta Quest Browser. Use the VR button to enter immersive mode.</div></div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { VRButton } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/webxr/VRButton.js';
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x8db6d8);scene.fog=new THREE.Fog(0x8db6d8,24,70);
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.05,100);camera.position.set(0,1.65,5.8);
+const playerRig=new THREE.Group();scene.add(playerRig);playerRig.add(camera);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x526070,2));const sun=new THREE.DirectionalLight(0xffffff,2);sun.position.set(-5,10,7);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+const M=(c,r=.8,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const wood=M(0xb66b32),white=M(0xf4eee0),dark=M(0x182333),orange=M(0xf07818),skin=M(0x9b5734),jersey=M(0x245bd5);
+function box(w,h,d,ma,x,y,z){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),ma);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o}
+box(18,.18,28,wood,0,-.1,-3);
+for(let x of [-7.8,7.8])box(.05,.012,25,white,x,.005,-3);
+for(let z of [9.4,-15.4])box(16,.012,.05,white,0,.005,z);
+let mid=new THREE.Mesh(new THREE.RingGeometry(1.78,1.84,64),white);mid.rotation.x=-Math.PI/2;mid.position.set(0,.005,1.5);scene.add(mid);
+for(let x of [-8.9,8.9])box(.2,5,28,dark,x,2.4,-3);for(let z of [-16.8,10.8])box(18,5,.2,dark,0,2.4,z);
+const hoopZ=-10.8,hoopY=3.05;
+box(1.9,1.17,.1,white,0,4.05,hoopZ-.25);box(.62,.035,.035,orange,0,3.72,hoopZ-.17);
+let rim=new THREE.Mesh(new THREE.TorusGeometry(.235,.025,12,48),orange);rim.rotation.x=Math.PI/2;rim.position.set(0,hoopY,hoopZ);scene.add(rim);
+let net=new THREE.Group();for(let i=0;i<12;i++){let a=i*Math.PI*2/12;net.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(Math.cos(a)*.23,hoopY-.02,hoopZ+Math.sin(a)*.23),new THREE.Vector3(Math.cos(a)*.13,hoopY-.55,hoopZ+Math.sin(a)*.13)]),new THREE.LineBasicMaterial({color:0xffffff})))}scene.add(net);
+function makeBall(pos){let g=new THREE.Group();let s=new THREE.Mesh(new THREE.SphereGeometry(.12,24,20),orange);s.castShadow=true;g.add(s);for(let k=0;k<3;k++){let t=new THREE.Mesh(new THREE.TorusGeometry(.121,.003,6,40),dark);t.rotation.set(k===0?0:Math.PI/2,k===1?0:Math.PI/2,k===2?0:Math.PI/2);g.add(t)}g.position.copy(pos);g.userData={v:new THREE.Vector3(),held:false,scored:false,prev:pos.clone()};scene.add(g);return g}
+let balls=[],ball=makeBall(new THREE.Vector3(0,1.35,2.8));balls.push(ball);let score=0;const scoreEl=document.querySelector('#score');function setScore(n){score=n;scoreEl.textContent='SCORE '+score}
+const controllers=[];for(let i=0;i<2;i++){let c=renderer.xr.getController(i);playerRig.add(c);c.userData.grab=null;c.userData.inputSource=null;
+ c.addEventListener('connected',e=>{c.userData.inputSource=e.data});
+ c.addEventListener('disconnected',()=>{c.userData.inputSource=null;if(c.userData.grab)release(c)});
+ // Quest controller GRIP button: squeeze events, not trigger/select events.
+ c.addEventListener('squeezestart',()=>grab(c));c.addEventListener('squeezeend',()=>release(c));
+ controllers.push(c)}
+function grab(c){if(c.userData.grab)return;let hand=new THREE.Vector3();c.getWorldPosition(hand);let best=null,d0=.65;for(let b of balls){let d=b.position.distanceTo(hand);if(!b.userData.held&&d<d0){best=b;d0=d}}if(best){best.userData.held=true;best.userData.v.set(0,0,0);c.userData.grab=best}}
+function release(c){let b=c.userData.grab;if(!b)return;b.userData.held=false;let q=new THREE.Quaternion();c.getWorldQuaternion(q);let dir=new THREE.Vector3(0,0,-1).applyQuaternion(q);b.userData.v.copy(dir.multiplyScalar(7.8));b.userData.v.y+=1.3;c.userData.grab=null}
+function stickAxes(c){let gp=c.userData.inputSource?.gamepad;if(!gp||!gp.axes||gp.axes.length<2)return [0,0];let a=gp.axes;let x=0,y=0;if(a.length>=4){x=a[a.length-2];y=a[a.length-1]}else{x=a[0];y=a[1]}return [Math.abs(x)<.13?0:x,Math.abs(y)<.13?0:y]}
+let heldDesktop=false;renderer.domElement.addEventListener('pointerdown',()=>{if(renderer.xr.isPresenting)return;if(!heldDesktop){heldDesktop=true;ball.userData.held=true}else{heldDesktop=false;ball.userData.held=false;let d=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);ball.userData.v.copy(d.multiplyScalar(8));ball.userData.v.y+=1.2;ball=makeBall(new THREE.Vector3(0,1.35,2.8));balls.push(ball)}});
+/* Defensive AI player: tracks the player's court position, stays between player and hoop,
+   shuffles laterally, and raises its arms to contest a shot. */
+const defender=new THREE.Group();scene.add(defender);
+let body=new THREE.Mesh(new THREE.CylinderGeometry(.25,.31,.95,16),jersey);body.position.y=.92;body.castShadow=true;defender.add(body);
+let head=new THREE.Mesh(new THREE.SphereGeometry(.19,16,12),skin);head.position.y=1.55;head.castShadow=true;defender.add(head);
+const limbMat=skin,armGeo=new THREE.CylinderGeometry(.065,.08,.62,10);
+let arms=[];for(let side of [-1,1]){let a=new THREE.Mesh(armGeo,limbMat);a.position.set(side*.34,1.05,0);a.rotation.z=side*.28;a.castShadow=true;defender.add(a);arms.push(a)}
+let legGeo=new THREE.CylinderGeometry(.09,.11,.65,10);for(let side of [-1,1]){let l=new THREE.Mesh(legGeo,dark);l.position.set(side*.13,.28,0);defender.add(l)}
+const shadow=new THREE.Mesh(new THREE.CircleGeometry(.38,24),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.22}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.012;defender.add(shadow);
+defender.position.set(0,0,-5.4);
+const vrButton=VRButton.createButton(renderer);document.body.appendChild(vrButton);
+document.querySelector('#enter').onclick=()=>{document.querySelector('#start').style.display='none';document.querySelector('#status').textContent='Court ready. Use the VR button to enter immersive mode.'};
+function playerPos(){let p=new THREE.Vector3();renderer.xr.getCamera().getWorldPosition(p);return p}
+function updateLocomotion(dt){
+ if(!renderer.xr.isPresenting)return;
+ // Left thumbstick walks relative to the headset's facing direction.
+ const [lx,ly]=stickAxes(controllers[0]);
+ const [rx,ry]=stickAxes(controllers[1]);
+ let forward=new THREE.Vector3();camera.getWorldDirection(forward);forward.y=0;forward.normalize();
+ let right=new THREE.Vector3().crossVectors(forward,new THREE.Vector3(0,1,0)).normalize();
+ const move=forward.multiplyScalar(-ly).addScaledVector(right,lx);
+ if(move.lengthSq()>1)move.normalize();
+ playerRig.position.addScaledVector(move,3.4*dt);
+ playerRig.position.x=THREE.MathUtils.clamp(playerRig.position.x,-7.2,7.2);
+ playerRig.position.z=THREE.MathUtils.clamp(playerRig.position.z,-14.5,9.0);
+ // Right thumbstick turns the player smoothly.
+ playerRig.rotation.y-=rx*2.1*dt;
 }
-box(0,-.5,0,40,1,40,0x4f9a45);
-[[0,-20,40,1],[0,20,40,1],[-20,0,1,40],[20,0,1,40]].forEach(a=>box(a[0],3,a[1],a[2],6,a[3],0x6b5b4a));
-[[-5,-5],[5,-7],[-8,6],[7,5],[0,-12],[12,-2]].forEach(([x,z],i)=>{
- box(x,2.5,z,1,5,1,0x7a4a26);
- box(x,5.2,z,3,.4,3,0x2f7d32);
- box(x+1.6,.4+(i%3)*.4,z+1,1.6,.8+(i%3)*.8,1.6,0xb08150);
-});
-[[-14,-12],[14,10],[-13,13],[13,-13],[0,11]].forEach(([x,z])=>{box(x,3,z,1.2,6,1.2,0x7a4a26);box(x,6.2,z,3.5,.4,3.5,0x2f7d32);});
-box(-9,1,-1,.6,2,5,0x6b5b4a);box(9,1.5,-1,.6,3,4,0x6b5b4a);
-box(0,1,-5,4,.3,2,0xb08150);box(3,2,-3,2,.3,2,0xb08150);
-
-const hands=[0,1].map(i=>{
- const grip=renderer.xr.getControllerGrip(i);rig.add(grip);
- const pad=new THREE.Mesh(new THREE.SphereGeometry(.09,12,10),mat(0x8a5a33));
- scene.add(pad);
- const h={grip,pad,anchor:null,side:i?'right':'left'};
- grip.addEventListener('connected',e=>h.side=e.data.handedness);
- return h;
-});
-// Characters: an ape made here, plus your monster model
-const ball=(g,r,c,x,y,z)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(r,12,10),mat(c));m.position.set(x,y,z);g.add(m);return m;};
-function makeApe(c){
- const g=new THREE.Group(),fur=c||0x6b4226;
- ball(g,.34,fur,0,.6,0).scale.y=1.15;ball(g,.24,fur,0,1.12,-.04);
- ball(g,.14,0xc99a6b,0,1.06,-.22);ball(g,.04,0x111111,-.08,1.18,-.25);ball(g,.04,0x111111,.08,1.18,-.25);
- for(const x of [-1,1]){ball(g,.13,fur,x*.4,.72,0);ball(g,.11,fur,x*.48,.45,-.05);ball(g,.14,0xc99a6b,x*.5,.18,-.1);ball(g,.15,fur,x*.18,.17,0);}
- return g;
-}
-const bots=[[0,-10],[8,8],[-10,0],[10,-6],[-6,12]].map(([x,z])=>{
- const g=new THREE.Group(),ape=makeApe(),beast=makeApe(0xb3261e);g.add(ape,beast);scene.add(g);
- return {g,ape,beast,mixer:null,home:[x,z],a:Math.random()*6,monster:false,step:0,gone:0};
-});
-function paint(c,red){c.ape.visible=!red;c.beast.visible=red;}
-const loader=new THREE.GLTFLoader();
-loader.load('gorilla_tag_horror_walking_guy.glb',gltf=>{
- const model=gltf.scene;model.updateMatrixWorld(true);
- model.traverse(n=>{
-  n.frustumCulled=false;
-  if(n.isMesh){const t=n.material.map;if(t)t.encoding=THREE.LinearEncoding;
-   n.material=new THREE.MeshLambertMaterial({map:t,color:t?0xffffff:0x555555,skinning:!!n.isSkinnedMesh});}
- });
- let lo=Infinity,hi=-Infinity;
- model.traverse(n=>{if(n.isBone){const y=n.getWorldPosition(new V()).y;lo=Math.min(lo,y);hi=Math.max(hi,y);}});
- const k=1.6/(hi-lo);
- for(const c of bots){
-  const copy=THREE.SkeletonUtils.clone(model),wrap=new THREE.Group();
-  wrap.add(copy);wrap.scale.setScalar(k);wrap.position.y=-lo*k;wrap.rotation.y=Math.PI;
-  c.g.remove(c.beast);c.beast=new THREE.Group();c.beast.add(wrap);c.g.add(c.beast);paint(c,c.monster);
-  if(gltf.animations[0]){c.mixer=new THREE.AnimationMixer(copy);c.mixer.clipAction(gltf.animations[0]).play();}
- }
-},undefined,()=>{msg.textContent='Monster model did not load. Check the file name.';});
-loader.load('roblox_baseplate_stud_texture.glb',gltf=>{
- let t=null;gltf.scene.traverse(n=>{if(n.isMesh&&n.material.map)t=n.material.map;});
- if(!t)return;
- t.encoding=THREE.LinearEncoding;t.wrapS=t.wrapT=THREE.RepeatWrapping;
- scene.traverse(n=>{const p=n.geometry&&n.geometry.parameters;
-  if(n.isMesh&&p&&p.depth){const m=t.clone();m.needsUpdate=true;m.repeat.set(Math.max(p.width,p.depth)/2,Math.max(p.height,p.width>10?p.depth:1)/2);n.material.map=m;n.material.needsUpdate=true;}});
-});
-
-// Cheese pools slow you down and burst monsters into cheese chunks
-const pools=[[0,-7],[-11,8],[11,3],[2,13]].map(([x,z])=>{
- const m=new THREE.Mesh(new THREE.CylinderGeometry(1.4,1.4,.04,24),mat(0xffc21a));
- m.position.set(x,.02,z);scene.add(m);return m;
-});
-const inCheese=p=>p.y<.5&&pools.some(c=>Math.hypot(p.x-c.position.x,p.z-c.position.z)<1.4);
-const chunks=[];
-function burst(at){
- for(let i=0;i<14;i++){
-  const m=new THREE.Mesh(new THREE.BoxGeometry(.16,.16,.16),mat(0xffd23f));
-  m.position.copy(at);m.position.y+=.8;scene.add(m);
-  chunks.push({m,v:new V(Math.random()*4-2,Math.random()*4+1,Math.random()*4-2),t:1.5});
+function update(dt){
+ updateLocomotion(dt);
+ let pp=playerPos();let toHoop=new THREE.Vector3(0,0,hoopZ).sub(pp);toHoop.y=0;toHoop.normalize();
+ // AI positions itself between the hoop and player, with a lateral offset that reacts to ball side.
+ let desired=new THREE.Vector3(pp.x*.42,0,pp.z- toHoop.z*1.65);
+ desired.x=THREE.MathUtils.clamp(desired.x,-6.8,6.8);desired.z=THREE.MathUtils.clamp(desired.z,-8.6,7.8);
+ let hasBall=balls.some(b=>b.userData.held);
+ if(hasBall){desired.x+=Math.sin(performance.now()*.0012)*.45}
+ let dx=desired.x-defender.position.x,dz=desired.z-defender.position.z;
+ let speed=hasBall?2.5:1.8;let len=Math.hypot(dx,dz);if(len>.04){defender.position.x+=dx/len*Math.min(len,speed*dt);defender.position.z+=dz/len*Math.min(len,speed*dt)}
+ defender.lookAt(pp.x,1,pp.z);
+ let shotThreat=balls.some(b=>!b.userData.held&&b.userData.v.length()>2&&b.position.z<0);
+ arms.forEach((a,i)=>{let target=shotThreat?(-.95):(-.35);a.rotation.z+=( (i===0?target:-target)-a.rotation.z)*Math.min(1,dt*7);a.rotation.x+=(shotThreat?-.8:0-a.rotation.x)*Math.min(1,dt*5)});
+ for(let c of controllers){let b=c.userData.grab;if(b){let p=new THREE.Vector3(0,0,-.22).applyMatrix4(c.matrixWorld);b.position.lerp(p,.8)}}
+ for(let b of balls){let u=b.userData;if(u.held)continue;u.prev.copy(b.position);u.v.y-=9.8*dt;b.position.addScaledVector(u.v,dt);
+ if(b.position.y<.12){b.position.y=.12;u.v.y=Math.abs(u.v.y)*.66;u.v.x*=.82;u.v.z*=.82;if(Math.abs(u.v.y)<.5)u.v.y=0}
+ if(Math.abs(b.position.x)>8.5){b.position.x=Math.sign(b.position.x)*8.5;u.v.x*=-.65}
+ if(b.position.z>10||b.position.z< -16){b.position.z=Math.max(-16,Math.min(10,b.position.z));u.v.z*=-.65}
+ let dzb=b.position.z-hoopZ;if(Math.abs(dzb)<.16&&b.position.y>hoopY-.18&&b.position.y<hoopY+.18&&Math.abs(b.position.x)<.32){u.v.x+=Math.sign(b.position.x||1)*1.2;u.v.z+=Math.sign(dzb||1)*1.2;u.v.y=Math.abs(u.v.y)*.7}
+ if(Math.abs(dzb)<.15&&b.position.y>3.5&&b.position.y<4.65&&Math.abs(b.position.x)<1){u.v.z=Math.abs(u.v.z)*.7}
+ if(!u.scored&&u.prev.y>hoopY+.04&&b.position.y<=hoopY+.04&&b.position.y>hoopY-.7&&Math.abs(b.position.x)<.19&&Math.abs(dzb)<.19){u.scored=true;setScore(score+2);setTimeout(()=>{if(b!==ball){scene.remove(b);balls.splice(balls.indexOf(b),1)}},900)}
+ if(u.scored&&b.position.y<.5)u.scored=false;b.rotation.x+=u.v.z*dt*2;b.rotation.z-=u.v.x*dt*2;
+ // AI can contest/interfere near its body; light physical bump, not an impossible ball magnet.
+ let near=b.position.distanceTo(new THREE.Vector3(defender.position.x,1.05,defender.position.z));if(near<.52&&b.position.y<2.2){let away=b.position.clone().sub(new THREE.Vector3(defender.position.x,1.05,defender.position.z)).normalize();u.v.addScaledVector(away,2.0*dt)}
  }
 }
-
-// Bananas to collect and pink pads that launch you
-let bananas=0;
-const fruit=[[0,2,-5],[3,2.8,-3],[-5,6,-5],[5,6,-7],[-14,7,-12],[14,7,10],[-9,2.6,-1],[9,3.7,-1],[0,1,8],[-16,1,4]].map(p=>{
- const m=new THREE.Mesh(new THREE.TorusGeometry(.18,.06,8,12,Math.PI),mat(0xffe135));
- m.position.set(...p);scene.add(m);return m;
-});
-const pads=[[-3,4],[10,4],[-12,-7],[3,-15]].map(([x,z])=>{
- const m=new THREE.Mesh(new THREE.CylinderGeometry(.8,.8,.12,16),mat(0xff5fb0));
- m.position.set(x,.06,z);scene.add(m);return m;
-});
-function extras(dt,me,taps){
- for(const f of fruit){
-  f.rotation.y+=dt*2;
-  if(f.visible&&(taps.some(t=>t.distanceTo(f.position)<.4)||me.distanceTo(f.position)<.6)){f.visible=false;bananas++;buzz();drawScore();}
- }
- if(fruit.every(f=>!f.visible))fruit.forEach(f=>f.visible=true);
- for(const p of pads)if(Math.hypot(me.x-p.position.x,me.z-p.position.z)<.9&&me.y<1.4&&vel.y<=0){vel.y=8;buzz();}
-}
-
-let infected=false,grace=5,over=0;
-function newRound(){
- infected=false;grace=5;over=0;
- bots.forEach((c,i)=>{c.monster=i===0;c.gone=0;c.g.position.set(c.home[0],0,c.home[1]);paint(c,c.monster);});
- 
- drawScore();
-}
-function buzz(){
- const s=renderer.xr.getSession();if(!s)return;
- for(const i of s.inputSources){const a=i.gamepad&&i.gamepad.hapticActuators;if(a&&a[0])a[0].pulse(.8,150);}
-}
-function play(dt,me,taps){
- if(room){netTick(dt,me,taps);return;}
- grace-=dt;
- if(over){over-=dt;if(over<=0)newRound();return;}
- const apes=bots.filter(c=>!c.monster);
- for(const c of bots){
-  if(c.gone>0){c.gone-=dt;if(c.gone<=0)c.g.position.set(c.home[0],0,c.home[1]);continue;}
-  if(c.mixer&&c.monster)c.mixer.update(dt);
-  if(c.monster&&inCheese(c.g.position)){burst(c.g.position);c.gone=4;c.g.position.set(0,-50,0);continue;}
-  const p=c.g.position;
-  const foes=c.monster?apes.map(o=>o.g.position).concat(infected?[]:[me]):bots.filter(o=>o.monster).map(o=>o.g.position).concat(infected?[me]:[]);
-  let near=null,d=Infinity;
-  for(const f of foes){const x=Math.hypot(f.x-p.x,f.z-p.z);if(x<d){d=x;near=f;}}
-  if(near&&(c.monster||d<8))c.a=Math.atan2(near.z-p.z,near.x-p.x)+(c.monster?0:Math.PI);
-  else c.a+=(Math.random()-.5)*.2;
-  if(!(c.monster&&grace>0)){
-   const speed=c.monster?2.1:1.8;
-   p.x=THREE.MathUtils.clamp(p.x+Math.cos(c.a)*speed*dt,-18,18);
-   p.z=THREE.MathUtils.clamp(p.z+Math.sin(c.a)*speed*dt,-18,18);
-   const q=new V(p.x,.6,p.z),hit=touch(q,.45);
-   if(hit){p.x=hit.pos.x;p.z=hit.pos.z;c.a+=1.2*dt*8;}
-  }
-  c.g.rotation.y=Math.atan2(-Math.cos(c.a),-Math.sin(c.a));
-  c.step+=dt*9;p.y=Math.abs(Math.sin(c.step))*.12;
- }
- if(grace>0)return;
- const body=c=>c.g.position.clone().setY(c.g.position.y+.6);
- for(const m of bots.filter(c=>c.monster)){
-  for(const c of apes)if(!c.monster&&m.g.position.distanceTo(c.g.position)<.9){c.monster=true;paint(c,true);drawScore();}
-  if(!infected&&body(m).distanceTo(me)<1){infected=true;grace=3;buzz();drawScore();}
- }
- if(infected)for(const c of apes)if(!c.monster&&taps.some(t=>t.distanceTo(body(c))<.65)){c.monster=true;paint(c,true);score++;buzz();drawScore();}
- if(infected&&bots.every(c=>c.monster)){over=5;drawScore();}
-}
-
-const sign=document.createElement('canvas');sign.width=512;sign.height=128;
-const tex=new THREE.CanvasTexture(sign);
-const board=new THREE.Mesh(new THREE.PlaneGeometry(3,.75),new THREE.MeshBasicMaterial({map:tex}));
-board.position.set(0,2.4,-4);scene.add(board);
-let score=0;
-function drawScore(){
- const c=sign.getContext('2d');c.fillStyle='#12402f';c.fillRect(0,0,512,128);
- c.fillStyle='#ffc93c';
- if(room){c.font='bold 40px sans-serif';c.textAlign='center';c.fillText('Room '+room,256,55);c.fillText(lost?'Room closed':(red?'You are a monster! Tag':'Run!')+'  Players: '+(others.size+1),256,105);tex.needsUpdate=true;return;}
-c.font='bold 64px sans-serif';c.textAlign='center';
- c.font='bold 40px sans-serif';
- c.fillText(over?'All monsters! New round soon':infected?'You are a monster! Tag them':'Run from the red apes!',256,55);
- c.fillText('Apes left: '+(bots.filter(b=>!b.monster).length+(infected?0:1))+'  Tags: '+score+'  Bananas: '+bananas,256,105);tex.needsUpdate=true;
-}
-
-// Returns a corrected position if a ball of radius r touches a solid
-function touch(p,r){
- for(const b of solids){
-  const c=b.clampPoint(p,new V()),n=p.clone().sub(c),d=n.length();
-  if(d>=r)continue;
-  if(d>1e-5){n.divideScalar(d);return {pos:c.addScaledVector(n,r-.005),n};}
-  let best=null;
-  for(const k of ['x','y','z'])for(const s of [-1,1]){
-   const depth=s>0?b.max[k]-p[k]:p[k]-b.min[k];
-   if(!best||depth<best.depth)best={depth,k,s};
-  }
-  const out=p.clone();out[best.k]=(best.s>0?b.max[best.k]:b.min[best.k])+best.s*(r-.005);
-  const nn=new V();nn[best.k]=best.s;
-  return {pos:out,n:nn};
- }
- return null;
-}
-
-const vel=new V(),history=[];
-let last=0,turned=false,wasTouching=false,head=new V(0,1.6,0);
-function respawn(){newRound();rig.position.set(0,0,0);vel.set(0,0,0);history.length=0;hands.forEach(h=>h.anchor=null);}
-
-function update(dt,frame){
- const pose=frame.getViewerPose(renderer.xr.getReferenceSpace());
- if(pose){const p=pose.transform.position;head.set(p.x,p.y,p.z);}
- const before=rig.position.clone();
- const local=v=>v.clone().applyQuaternion(rig.quaternion);
-
- vel.y-=9.8*dt;
- rig.position.addScaledVector(vel,dt);
-
- const push=new V();let n=0;
- for(const h of hands){
-  if(!h.grip.visible){h.anchor=null;continue;}
-  const want=local(h.grip.position).add(rig.position);
-  // while gripping, ignore the body's own drift this frame
-  const test=h.anchor?local(h.grip.position).add(before):want;
-  const hit=touch(test,.09);
-  if(!hit){h.anchor=null;continue;}
-  if(!h.anchor)h.anchor=hit.pos.clone();
-  push.add(h.anchor.clone().sub(local(h.grip.position).add(before)));n++;
- }
- if(n){
-  rig.position.copy(before).addScaledVector(push,1/n);
-  vel.set(0,0,0);
-  history.push(rig.position.clone().sub(before).divideScalar(dt));
-  if(history.length>8)history.shift();
-  wasTouching=true;
- }else if(wasTouching){
-  vel.set(0,0,0);history.forEach(v=>vel.add(v));
-  vel.divideScalar(history.length||1).multiplyScalar(1.2).clampLength(0,8);
-  history.length=0;wasTouching=false;
- }
-
- // head and body collision
- for(const [drop,r] of [[0,.18],[.45,.2]]){
-  for(let i=0;i<3;i++){
-   const p=local(head).add(rig.position);p.y-=drop;
-   const hit=touch(p,r);if(!hit)break;
-   rig.position.add(hit.pos.sub(p));
-   const into=vel.dot(hit.n);if(into<0)vel.addScaledVector(hit.n,-into);
-   if(hit.n.y>.7&&!n){vel.x*=.9;vel.z*=.9;}
-  }
- }
- if(rig.position.y<-10){rig.position.set(0,0,0);vel.set(0,0,0);}
-
- // snap turn around the player's head
- let x=0;
- for(const s of renderer.xr.getSession().inputSources)
-  if(s.handedness==='right'&&s.gamepad)x=s.gamepad.axes[2]||0;
- if(Math.abs(x)>.7&&!turned){
-  const old=local(head);
-  rig.rotation.y-=Math.sign(x)*Math.PI/6;
-  rig.position.add(old.sub(local(head)));
-  hands.forEach(h=>h.anchor=null);turned=true;
- }else if(Math.abs(x)<.3)turned=false;
-
- const me=local(head).add(rig.position);
- const taps=[];
- for(const h of hands){
-  h.pad.visible=h.grip.visible;
-  if(!h.grip.visible)continue;
-  const raw=local(h.grip.position).add(rig.position);
-  const at=h.anchor||raw;
-  h.pad.position.copy(at);taps.push(raw);
- }
- play(dt,me,taps);
- extras(dt,me,taps);
- if(inCheese(rig.position)){vel.x*=.9;vel.z*=.9;}
- // hide any ape that is close enough to cover your eyes
- for(const c of bots)c.g.visible=!room&&c.gone<=0&&Math.hypot(c.g.position.x-me.x,c.g.position.z-me.z)>.8;
-}
-
-const me2=makeApe(0x2f6fd0);me2.visible=false;scene.add(me2);
-let phone=false,lookYaw=0,stick=null,drag=null,jump=false,vy=0;
-const move={x:0,y:0};
-function phoneUpdate(dt){
- const p=me2.position,s=Math.sin(lookYaw),c=Math.cos(lookYaw);
- const speed=inCheese(p)?1.5:4;
- const dx=(move.x*c+move.y*s)*speed,dz=(move.y*c-move.x*s)*speed;
- p.x+=dx*dt;p.z+=dz*dt;vy-=14*dt;p.y+=vy*dt;
- let ground=false;
- for(const h of [.36,.9]){
-  const q=p.clone();q.y+=h;const hit=touch(q,.35);
-  if(hit){p.add(hit.pos.sub(q));if(hit.n.y>.7){ground=true;vy=0;}else if(hit.n.y<-.7)vy=Math.min(vy,0);else if(move.y<0)vy=3;}
- }
- if(jump&&ground)vy=6.5;jump=false;
- for(const f of pads)if(Math.hypot(p.x-f.position.x,p.z-f.position.z)<.9&&p.y<.3)vy=10;
- if(dx||dz)me2.rotation.y=Math.atan2(-dx,-dz);
- const me=p.clone();me.y+=.8;
- play(dt,me,[me]);
- for(const f of fruit){f.rotation.y+=dt*2;if(f.visible&&me.distanceTo(f.position)<.8){f.visible=false;bananas++;drawScore();}}
- for(const b of bots)b.g.visible=!room&&b.gone<=0;
- camera.position.set(p.x+s*4,p.y+2.6,p.z+c*4);camera.lookAt(p.x,p.y+1,p.z);
-}
-const on=(e,f)=>renderer.domElement.addEventListener(e,f);
-on('pointerdown',e=>{const o={id:e.pointerId,x:e.clientX,y:e.clientY};if(e.clientX<innerWidth/2)stick=o;else drag=o;renderer.domElement.setPointerCapture(o.id);});
-on('pointermove',e=>{
- if(stick&&e.pointerId===stick.id){move.x=THREE.MathUtils.clamp((e.clientX-stick.x)/50,-1,1);move.y=THREE.MathUtils.clamp((e.clientY-stick.y)/50,-1,1);}
- if(drag&&e.pointerId===drag.id){lookYaw-=(e.clientX-drag.x)*.008;drag.x=e.clientX;}
-});
-for(const n of ['pointerup','pointercancel'])on(n,e=>{if(stick&&e.pointerId===stick.id){stick=null;move.x=move.y=0;}if(drag&&e.pointerId===drag.id)drag=null;});
-function startPhone(){
- phone=true;me2.visible=true;me2.position.set(0,0,3);newRound();
- document.querySelector('main').style.display='none';
- renderer.domElement.style.cssText='display:block;touch-action:none';
- document.body.appendChild(renderer.domElement);
- const b=document.createElement('button');b.textContent='Jump';
- b.style.cssText='position:fixed;right:24px;bottom:calc(24px + env(safe-area-inset-bottom));touch-action:none';
- b.onpointerdown=()=>jump=true;document.body.appendChild(b);
-}
-addEventListener('resize',()=>{if(renderer.xr.isPresenting)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
-
-// Multiplayer: the room maker passes everyone's position along
-let room='',host=false,red=false,lost=false,sendIn=0,allRed=0,myId='me';
-const others=new Map(),links=[];
-const $=id=>document.getElementById(id);
-const say=t=>$('net').textContent=t;
-const ok=a=>Array.isArray(a)&&a.length===3&&a.every(Number.isFinite);
-function drop(id){const o=others.get(id);if(o){scene.remove(o.g,...o.hands);others.delete(id);drawScore();}}
-function got(d){
- if(!d)return;
- if(d.left)return drop(d.left);
- if(d.round){red=false;grace=5;return drawScore();}
- if(!ok(d.p)||!Array.isArray(d.h)||typeof d.id!=='string')return;
- let o=others.get(d.id);
- if(!o){
-  if(others.size>=5)return;
-  const g=new THREE.Group(),a=makeApe(),b=makeApe(0xb3261e);g.add(a,b);scene.add(g);
-  const hands=[0,1].map(()=>ball(scene,.1,0xc99a6b,0,-50,0));
-  o={g,a,b,hands};others.set(d.id,o);drawScore();
- }
- o.red=!!d.red;o.a.visible=!o.red;o.b.visible=o.red;
- o.g.position.set(...d.p);o.g.rotation.y=+d.y||0;
- o.hands.forEach((m,i)=>{if(ok(d.h[i]))m.position.set(...d.h[i]);else m.position.y=-50;});
-}
-const send=(d,skip)=>links.forEach(l=>{if(l!==skip&&l.open)l.send(d);});
-function wire(l){
- l.on('open',()=>{links.push(l);if(!host)say('Joined '+room+'. Now press a Play button.');});
- l.on('data',d=>{if(host&&d&&typeof d==='object'){d.id=l.peer;delete d.round;delete d.left;send(d,l);}got(d);});
- l.on('close',()=>{links.splice(links.indexOf(l),1);if(host){drop(l.peer);send({left:l.peer});}else{lost=true;others.forEach((o,id)=>drop(id));say('Room closed.');drawScore();}});
-}
-function netTick(dt,me,taps){
- grace-=dt;
- if(!red&&grace<=0)for(const o of others.values()){
-  const body=o.g.position.clone();body.y+=.7;
-  if(o.red&&(body.distanceTo(me)<.9||o.hands.some(h=>h.position.distanceTo(me)<.5))){red=true;buzz();drawScore();}
- }
- if(host&&red&&others.size&&[...others.values()].every(o=>o.red)){allRed+=dt;if(allRed>5){allRed=0;send({round:true});grace=5;drawScore();}}else allRed=0;
- sendIn-=dt;if(sendIn>0)return;sendIn=.07;
- const feet=phone?me2.position.clone():new V(me.x,me.y-1.1,me.z);
- let yaw=me2.rotation.y;
- if(!phone){const f=new V(0,0,-1).applyQuaternion(renderer.xr.getCamera(camera).quaternion);yaw=Math.atan2(-f.x,-f.z);}
- const d={id:myId,p:feet.toArray(),y:yaw,red,h:phone?[]:taps.slice(0,2).map(t=>t.toArray())};
- send(d);
-}
-function join(code,asHost){
- if(room)return;
- if(!window.Peer)return say('Multiplayer did not load. Check the internet.');
- room=code;host=asHost;red=asHost;say('Connecting...');
- const peer=asHost?new Peer('monktag-'+code):new Peer();
- peer.on('open',id=>{
-  myId=asHost?'host':id;
-  if(asHost){say('Room code: '+code+'. Tell friends, then press a Play button.');drawScore();}
-  else wire(peer.connect('monktag-'+code));
- });
- peer.on('connection',l=>{if(host&&links.length<5)wire(l);else l.on('open',()=>l.close());});
- peer.on('error',e=>{say('Could not connect ('+e.type+'). Reload and try again.');room='';});
-}
-$('mk').onclick=()=>join(Array.from({length:6},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.random()*31|0]).join(''),true);
-$('jn').onclick=()=>{const c=$('code').value.trim().toUpperCase();if(c.length===6)join(c,false);else say('Type the 6-letter code.');};
-
-renderer.setAnimationLoop((t,frame)=>{
- const dt=Math.min((t-last)/1000,1/30)||0;last=t;
-  if(dt&&(frame||phone)){
-  if(frame)update(dt,frame);else phoneUpdate(dt);
-  for(let i=chunks.length-1;i>=0;i--){const c=chunks[i];c.t-=dt;c.v.y-=9.8*dt;c.m.position.addScaledVector(c.v,dt);if(c.t<0){scene.remove(c.m);chunks.splice(i,1);}}
-  renderer.render(scene,camera);
- }
-});
-
-async function start(){
- try{
-  const s=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor']});
-  document.body.appendChild(renderer.domElement);
-  renderer.domElement.style.display='none';
-  s.addEventListener('end',()=>renderer.domElement.remove());
-  respawn();
-  await renderer.xr.setSession(s);
- }catch(e){msg.textContent='VR did not start: '+e.message;}
-}
-function noVR(){go.textContent='VR not available here';msg.textContent='Open this page in your VR headset’s web browser, from an https link.';}
-document.getElementById('ph').onclick=startPhone;
-if(navigator.xr)navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
- if(!ok)return noVR();
- go.disabled=false;go.textContent='Play in VR';go.onclick=start;
-}).catch(noVR);
-else noVR();
+let last=performance.now();renderer.setAnimationLoop(()=>{let now=performance.now(),dt=Math.min((now-last)/1000,.033);last=now;update(dt);renderer.render(scene,camera)});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 </script></body></html>
