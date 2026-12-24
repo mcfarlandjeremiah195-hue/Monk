@@ -10,7 +10,26 @@ button{position:fixed;border:0;border-radius:40px;background:#ffcf33;color:#1433
 #vr{top:calc(8px + env(safe-area-inset-top));right:8px}
 #jump{right:24px;bottom:40px;width:88px;height:88px}
 #stick{position:fixed;left:30px;bottom:40px;width:100px;height:100px;border-radius:50%;border:3px solid #fff9;pointer-events:none}
+#menu{top:calc(68px + env(safe-area-inset-top));right:8px;padding:8px 16px}
+#login{position:fixed;inset:0;z-index:5;overflow:auto;background:#14332b;color:#fff;padding:24px;touch-action:pan-y}
+#login>div{max-width:360px;margin:auto}
+#login input,#login select{display:block;box-sizing:border-box;width:100%;margin:4px 0 12px;padding:10px;font:16px system-ui;border-radius:8px;border:0}
+#login button{position:static;margin:4px 4px 4px 0;padding:10px 14px}
 </style></head><body>
+<div id="login"><div><h1>Arm Tag</h1>
+<label>Your name<input id="name" maxlength="12"></label>
+<label>Map<select id="map"><option value="forest">Forest</option><option value="canyon">Canyon</option><option value="city">Night city</option></select></label>
+<label>Room type<select id="mode"><option value="normal">Normal</option><option value="staff">Staff room (staff only)</option></select></label>
+<label>Staff secret key (staff only)<input id="key" type="password"></label>
+<p><button id="make">Make a new staff key</button></p><textarea id="made" rows="6" style="display:none;width:100%" readonly></textarea>
+<label><input id="usemic" type="checkbox" checked style="display:inline;width:auto"> Use microphone</label>
+<label>Room code (empty for public)<input id="code" maxlength="8"></label>
+<h2>Shop</h2><p id="bank"></p><div id="shop"></div>
+<p><button id="play">Sign in and play</button></p></div></div>
+<button id="menu">Menu</button>
+<button id="micbtn" style="top:calc(120px + env(safe-area-inset-top));right:8px;display:none">Mic on</button>
+<button id="modbtn" style="top:calc(176px + env(safe-area-inset-top));right:8px;display:none">Players</button>
+<div id="panel" style="display:none;position:fixed;inset:60px 16px;overflow:auto;z-index:4;background:#14332bee;color:#fff;padding:12px;border-radius:12px;touch-action:pan-y"></div>
 <div id="hud">Connecting…</div>
 <button id="vr" disabled>Checking VR…</button>
 <div id="stick"></div><button id="jump">Jump</button>
@@ -18,6 +37,12 @@ button{position:fixed;border:0;border-radius:40px;background:#ffcf33;color:#1433
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
+// STAFF KEYS: paste PUBLIC keys between the quotes
+const KEYS = {
+  owner: '',
+  mod: '',
+  staff: ''
+};
 const V = THREE.Vector3, $ = id => document.getElementById(id);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9ed8e8);
@@ -31,6 +56,56 @@ renderer.xr.enabled = true;
 document.body.appendChild(renderer.domElement);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x355e3b, 2.2));
 
+// Sign in and shop, saved on this device only
+let me = { name: '', bananas: 0, owned: ['c0','h0'], color: 0x8b5e3c, hat: 0 };
+try { Object.assign(me, JSON.parse(localStorage.getItem('armtag'))); } catch {}
+const save = () => { try { localStorage.setItem('armtag', JSON.stringify(me)); } catch {} };
+const items = [['c0','Brown fur',0,0x8b5e3c],['c1','Blue fur',20,0x3478f6],['c2','Purple fur',40,0x8b4ddb],['c3','Gold fur',100,0xe5b422],['h0','No hat',0,0],['h1','Cap',30,1],['h2','Crown',150,2]];
+function drawShop() {
+  $('bank').textContent = `${Math.floor(me.bananas)} bananas. Earn 1 for every 5 seconds you aren’t it.`;
+  $('shop').replaceChildren(...items.map(([id, label, price, v]) => {
+    const b = document.createElement('button'), key = id[0] === 'c' ? 'color' : 'hat';
+    const owned = me.owned.includes(id);
+    b.textContent = me[key] === v ? `✓ ${label}` : owned ? label : `${label}: ${price}`;
+    b.disabled = !owned && me.bananas < price;
+    b.onclick = () => { if (!owned) { me.bananas -= price; me.owned.push(id); } me[key] = v; save(); drawShop(); };
+    return b;
+  }));
+}
+drawShop(); $('name').value = me.name; $('key').value = me.key || '';
+me.uid ||= crypto.randomUUID(); me.bans ||= [];
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+const ALG = { name: 'ECDSA', namedCurve: 'P-256' }, SIG = { name: 'ECDSA', hash: 'SHA-256' };
+$('make').onclick = async () => {
+  const k = await crypto.subtle.generateKey(ALG, true, ['sign', 'verify']);
+  $('made').style.display = 'block';
+  $('made').value = 'SECRET (keep private):\n' + b64(await crypto.subtle.exportKey('pkcs8', k.privateKey)) + '\n\nPUBLIC (paste into index.html):\n' + b64(await crypto.subtle.exportKey('raw', k.publicKey));
+};
+async function signText(text) {
+  try {
+    const k = await crypto.subtle.importKey('pkcs8', unb64(me.key), ALG, false, ['sign']);
+    return b64(await crypto.subtle.sign(SIG, k, new TextEncoder().encode(text)));
+  } catch { return ''; }
+}
+async function roleOf(sig, text) {
+  for (const [name, rank] of [['owner', 3], ['mod', 2], ['staff', 1]]) {
+    try {
+      const k = await crypto.subtle.importKey('raw', unb64(KEYS[name]), ALG, false, ['verify']);
+      if (await crypto.subtle.verify(SIG, k, unb64(sig), new TextEncoder().encode(text))) return rank;
+    } catch {}
+  }
+  return 0;
+}
+$('menu').onclick = () => location.reload();
+await new Promise(done => $('play').onclick = done);
+me.name = $('name').value.trim() || 'Monkey' + Math.floor(Math.random() * 999);
+me.key = $('key').value.trim(); save();
+const mic = $('usemic').checked ? await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).catch(() => null) : null;
+$('login').remove();
+const map = $('map').value, mode = $('mode').value, code = $('code').value.toLowerCase();
+const GRAVITY = mode === 'moon' ? 3.5 : 9.8, BOOST = mode === 'speed' ? 1.7 : 1.15, ARM = mode === 'long' ? 1.7 : 1.2;
+
 // Map: [x, y, z, width, height, depth, color]
 const boxes = [];
 function box(x, y, z, w, h, d, c) {
@@ -38,11 +113,21 @@ function box(x, y, z, w, h, d, c) {
   m.position.set(x, y, z); scene.add(m);
   boxes.push(new THREE.Box3().setFromCenterAndSize(m.position, new V(w, h, d)));
 }
-box(0,-0.5,0, 30,1,30, 0x4f8a4b);
-for (const s of [-15, 15]) { box(s,3,0, 1,6,31, 0x7b6a58); box(0,3,s, 31,6,1, 0x6d5d4d); }
-[[-6,-6],[6,-5],[-5,7],[7,6],[0,-10]].forEach(([x,z]) => { box(x,3,z, 1.2,6,1.2, 0x8a5a32); box(x,6.2,z, 3.5,.4,3.5, 0x2f7d46); });
-[[0,.5,-4,2,1],[3,1,0,2,2],[6,1.5,0,2,3],[-4,.75,0,2.5,1.5],[-8,1.5,3,2,3],[0,1,8,4,2]].forEach(([x,y,z,w,h]) => box(x,y,z,w,h,w, 0xc98a4b));
-
+const [sky, floor, wall] = { forest: [0x9ed8e8, 0x4f8a4b, 0x7b6a58], canyon: [0xf2b880, 0xc7794a, 0x9c4f32], city: [0x141a3a, 0x3b3f4a, 0x555d75] }[map];
+scene.background.set(sky);
+box(0,-0.5,0, 30,1,30, floor);
+for (const s of [-15, 15]) { box(s,3,0, 1,6,31, wall); box(0,3,s, 31,6,1, wall); }
+if (map === 'forest') {
+  [[-6,-6],[6,-5],[-5,7],[7,6],[0,-10],[-11,0],[11,-1]].forEach(([x,z]) => { box(x,3,z, 1.2,6,1.2, 0x8a5a32); box(x,6.2,z, 3.5,.4,3.5, 0x2f7d46); });
+  [[0,.5,-4,2,1],[3,1,0,2,2],[6,1.5,0,2,3],[-4,.75,0,2.5,1.5],[-8,1.5,3,2,3],[0,1,8,4,2]].forEach(([x,y,z,w,h]) => box(x,y,z,w,h,w, 0xc98a4b));
+} else if (map === 'canyon') {
+  for (const x of [-7, 7]) { box(x,2,-3, 3,4,12, 0xb5603a); box(x,.75,5, 3,1.5,3, 0xd08a55); }
+  box(0,4.2,-3, 11,.4,2, 0x8a5a32);
+  [1,2,3,4].forEach(i => box(-3+i*1.5, i*.4, -9, 1.5,i*.8,2, 0xd08a55));
+} else {
+  [[-8,-8,4],[0,-8,2],[8,-8,6],[-8,2,3],[8,2,4],[-3,9,2],[5,10,3]].forEach(([x,z,h]) => { box(x,h/2,z, 3.5,h,3.5, 0x6a7391); box(x,h+.05,z, 3.7,.1,3.7, 0xffd166); });
+  box(-4,2.4,-8, 5,.3,1, 0x4ecdc4); box(8,3.2,-3, 1,.3,7, 0x4ecdc4);
+}
 const sign = document.createElement('canvas'); sign.width = 512; sign.height = 256;
 const signTex = new THREE.CanvasTexture(sign);
 const board = new THREE.Mesh(new THREE.PlaneGeometry(8, 4), new THREE.MeshBasicMaterial({ map: signTex }));
@@ -165,7 +250,7 @@ function armMovement(dt) {
   headPos();
   hands.forEach((h, i) => {
     const target = grips[i].getWorldPosition(new V());
-    target.sub(head).multiplyScalar(1.2).add(head); // slightly longer arms
+    target.sub(head).multiplyScalar(ARM).add(head); // slightly longer arms
     if (!h.ready || h.pos.distanceTo(target) > 2) { h.pos.copy(target); h.ready = true; h.anchor = null; }
     if (h.anchor && target.clone().sub(h.anchor).dot(h.normal) > 0.03) h.anchor = null;
     if (!h.anchor) {
@@ -189,7 +274,7 @@ function armMovement(dt) {
     vel.set(0,0,0);
   } else if (history.length) { // let go: launch
     history.forEach(v => vel.add(v));
-    vel.divideScalar(history.length).multiplyScalar(1.15).clampLength(0, 8);
+    vel.divideScalar(history.length).multiplyScalar(BOOST).clampLength(0, mode === 'speed' ? 14 : 8);
     history = [];
   }
   return count > 0;
@@ -199,7 +284,7 @@ function flatMovement() {
   const x = move.x + (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
   const z = move.y + (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
   const s = Math.sin(yaw), c = Math.cos(yaw);
-  vel.x = (x*c + z*s) * 4.5; vel.z = (z*c - x*s) * 4.5;
+  const sp = mode === 'speed' ? 7.5 : 4.5; vel.x = (x*c + z*s) * sp; vel.z = (z*c - x*s) * sp;
   if (jump && grounded) vel.y = 6.5;
   camera.rotation.set(pitch, yaw, 0, 'YXZ');
 }
@@ -233,11 +318,85 @@ function bodyPhysics() {
 }
 
 // Multiplayer: the first player in a room runs it
-let myId, itId, send = () => {}, sendTimer = 0;
+let lastScore, saved, myId, itId, send = () => {}, sendTimer = 0;
 const others = new Map();
-const ROOM = 'armtag-' + (location.host + location.pathname + location.hash).replace(/[^a-z0-9]/gi, '');
+const ROOM = 'armtag-' + (location.host + location.pathname + map + mode + 'x' + code).replace(/[^a-z0-9]/gi, '');
+const TAGS = ['', '[STAFF] ', '[MOD] ', '[OWNER] '], TAGCOLOR = ['#fff', '#6ee7ff', '#7dff8a', '#ffcf33'];
+let myPeer, myRole = 0, micOn = true, stopped = false, latest = { p: [], bans: [] };
+const calls = new Map(), voices = new Map();
+if (mic) $('micbtn').style.display = '';
+$('micbtn').onclick = () => { micOn = !micOn; $('micbtn').textContent = micOn ? 'Mic on' : 'Mic off'; };
+function listen(peer) {
+  myPeer = peer; calls.clear();
+  peer.on('call', call => {
+    call.answer();
+    call.on('stream', stream => {
+      const a = voices.get(call.peer) || new Audio();
+      a.srcObject = stream; a.muted = true; a.play().catch(() => {}); voices.set(call.peer, a);
+    });
+  });
+}
+function voice(d, mine) {
+  if (mic) mic.getAudioTracks()[0].enabled = micOn && !mine?.m;
+  for (const p of d.p) if (mic && p.pid && p.id !== myId && !calls.has(p.pid)) calls.set(p.pid, myPeer.call(p.pid, mic));
+  for (const [pid, c] of calls) if (!d.p.some(p => p.pid === pid)) { c?.close(); calls.delete(pid); }
+  for (const [pid, a] of voices) {
+    const p = d.p.find(p => p.pid === pid);
+    a.muted = !p || p.m;
+    if (p) a.volume = THREE.MathUtils.clamp(1 - head.distanceTo(new V(...p.h)) / 30, .15, 1);
+  }
+}
+function kicked(why) {
+  stopped = true; session?.end(); myPeer?.destroy(); mic?.getTracks().forEach(t => t.stop()); voices.forEach(a => a.muted = true);
+  renderer.setAnimationLoop(null); document.body.textContent = why;
+}
+function nameTag(text, color) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 64;
+  const g = c.getContext('2d'); g.font = 'bold 36px sans-serif'; g.textAlign = 'center'; g.fillStyle = color; g.strokeStyle = '#000'; g.lineWidth = 5;
+  g.strokeText(text, 256, 44); g.fillText(text, 256, 44);
+  const t = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c) })); t.scale.set(2, .25, 1); t.position.y = .6; return t;
+}
+function drawPanel() {
+  const row = (text, ...acts) => {
+    const r = document.createElement('p'); r.textContent = text + ' ';
+    for (const [label, cmd, target] of acts) {
+      const b = document.createElement('button'); b.textContent = label; b.style.cssText = 'position:static;padding:6px 12px;margin:2px';
+      b.onclick = () => { send({ cmd, target }); setTimeout(drawPanel, 300); }; r.append(b);
+    }
+    return r;
+  };
+  const close = document.createElement('button'); close.textContent = 'Close'; close.style.position = 'static';
+  close.onclick = () => $('panel').style.display = 'none';
+  $('panel').replaceChildren(close,
+    ...latest.p.filter(p => p.id !== myId && p.id !== 'bot' && p.role < myRole).map(p =>
+      row(TAGS[p.role] + p.n, [p.m ? 'Unmute' : 'Mute', 'mute', p.id], ...(myRole > 1 ? [['Ban', 'ban', p.id]] : []))),
+    ...(myRole > 1 ? (latest.bans || []).map(([uid, n]) => row('Banned: ' + n, ['Unban', 'unban', uid])) : []));
+}
+$('modbtn').onclick = () => { $('panel').style.display = 'block'; drawPanel(); };
+const stick = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .7), new THREE.MeshBasicMaterial({ color: 0xff2222 }));
+stick.rotation.x = Math.PI / 2; stick.position.z = -.35; let swung = false;
+function banStick() {
+  const i = sources.findIndex(c => c?.handedness === 'right');
+  stick.visible = myRole > 1 && i >= 0;
+  if (!stick.visible) return;
+  grips[i].add(stick);
+  const down = sources[i].gamepad?.buttons[0]?.pressed;
+  if (down && !swung) {
+    const tip = stick.localToWorld(new V(0, -.35, 0));
+    const hit = latest.p.find(p => p.id !== myId && p.id !== 'bot' && p.role < myRole && tip.distanceTo(new V(...p.h)) < .6);
+    if (hit) { send({ cmd: 'ban', target: hit.id }); beep(100); swung = true; }
+  }
+  if (!down) swung = false;
+}
 function apply(d) {
-  if (d.id) { myId = d.id; return; }
+  if (stopped) return;
+  if (d.kick) return kicked(d.kick);
+  if (d.id) {
+    myId = d.id;
+    signText(`${ROOM}|${myPeer.id}|${d.nonce}`).then(sig => send({ hello: me.uid, sig, n: me.name, bans: me.bans }));
+    return;
+  }
+  latest = d;
   const was = itId;
     itId = d.it;
     const seen = new Set();
@@ -248,37 +407,81 @@ function apply(d) {
       if (!o) {
         o = { h: ball(0.25, 0x8b5e3c), l: ball(0.09, 0x8b5e3c), r: ball(0.09, 0x8b5e3c) };
         for (const x of [-0.09, 0.09]) { const eye = ball(0.045, 0x111111); eye.position.set(x, 0.05, -0.23); o.h.add(eye); }
+        o.body = ball(0.25, 0x8b5e3c); o.body.position.y = -0.38; o.body.scale.set(1.2, 1.3, .9); o.h.add(o.body);
+        if (p.t === 1 || p.t === 2) {
+          const hat = new THREE.Mesh(p.t === 1 ? new THREE.CylinderGeometry(.16, .2, .14, 16) : new THREE.CylinderGeometry(.2, .15, .2, 5, 1, true), new THREE.MeshLambertMaterial({ color: p.t === 1 ? 0x1fa35b : 0xffd700, side: THREE.DoubleSide }));
+          hat.position.y = .28; o.h.add(hat);
+        }
         scene.add(o.h, o.l, o.r); others.set(p.id, o);
+      }
+      if (o.role !== (p.role || 0)) {
+        o.role = p.role || 0; if (o.tag) o.h.remove(o.tag);
+        o.tag = nameTag(TAGS[o.role] + (p.n || 'Bot'), TAGCOLOR[o.role]); o.h.add(o.tag);
       }
       o.h.position.fromArray(p.h); o.l.position.fromArray(p.l); o.r.position.fromArray(p.r);
       o.h.rotation.y = p.y;
-      for (const m of [o.h, o.l, o.r]) m.material.color.set(p.id === itId ? 0xe0342b : 0x8b5e3c);
+      for (const m of [o.h, o.l, o.r, o.body]) m.material.color.set(p.id === itId ? 0xe0342b : p.c ?? 0x8b5e3c);
     }
     for (const [id, o] of others) if (!seen.has(id)) { scene.remove(o.h, o.l, o.r); others.delete(id); }
-    hands.forEach(h => h.mesh.material.color.set(itId === myId ? 0xe0342b : 0xffcf33));
+    hands.forEach(h => h.mesh.material.color.set(itId === myId ? 0xe0342b : me.color));
   if (was !== itId && (was === myId || itId === myId)) {
     beep(itId === myId ? 160 : 700);
     sources.forEach(c => c?.gamepad?.hapticActuators?.[0]?.pulse(1, 200));
   }
   const score = p => Math.floor(p.score);
   const mine = d.p.find(p => p.id === myId);
-  $('hud').textContent = (itId === myId ? 'You’re it! Tag someone' : 'Run!') + (mine ? `  Score ${score(mine)}` : '');
+  myRole = mine?.role || 0; $('modbtn').style.display = myRole ? '' : 'none';
+  if (d.bans && JSON.stringify(d.bans) !== JSON.stringify(me.bans)) { me.bans = d.bans; save(); }
+  voice(d, mine);
+  if (mine) {
+    const gained = mine.score - (lastScore ?? mine.score);
+    if (gained > 0) me.bananas += gained / 5;
+    lastScore = mine.score;
+    if (Math.floor(me.bananas) !== saved) { saved = Math.floor(me.bananas); save(); }
+  }
+  $('hud').textContent = (itId === myId ? 'You’re it! Tag someone' : 'Run!') + (mine ? `  Score ${score(mine)}  Bananas ${Math.floor(me.bananas)}` : '');
   drawBoard(['Seconds survived', ...[...d.p].sort((a, b) => b.score - a.score).map(p =>
-    `${p.id === myId ? 'You' : p.id === 'bot' ? 'Bot' : 'Player ' + p.id}: ${score(p)}${p.id === itId ? '  (it)' : ''}`)]);
+    `${(TAGS[p.role] || '') + (p.n || 'Bot')}: ${score(p)}${p.id === itId ? '  (it)' : ''}`)]);
 }
 
 function host(peer) {
-  const players = new Map([[1, { score: 0 }]]);
+  const players = new Map([[1, { score: 0, pid: ROOM, role: 0 }]]);
+  const bans = new Map();
+  const kick = (id, why) => {
+    const p = players.get(id); players.delete(id);
+    if (id === 1) return kicked(why);
+    p?.conn?.send({ kick: why }); setTimeout(() => p?.conn?.close(), 500);
+  };
+  const enforce = () => { for (const [id, p] of players) if (p.role === 0 && bans.has(p.uid)) kick(id, 'You are banned from this room.'); };
+  async function msg(id, d) {
+    const p = players.get(id);
+    if (!p || !d) return;
+    if (d.hello) {
+      p.role = await roleOf(d.sig, `${ROOM}|${p.pid}|${p.nonce || ''}`);
+      p.uid = String(d.hello); p.n = String(d.n).slice(0, 12);
+      if (p.role > 1 && Array.isArray(d.bans)) d.bans.forEach(([u, n]) => bans.set(u, n));
+      if (mode === 'staff' && !p.role) return kick(id, 'This room is for staff only.');
+      p.ok = true; enforce();
+    } else if (d.cmd) {
+      const t = players.get(d.target);
+      if (d.cmd === 'unban' && p.role > 1) bans.delete(d.target);
+      else if (t && p.role > t.role) {
+        if (d.cmd === 'mute') t.m = !t.m;
+        if (d.cmd === 'ban' && p.role > 1) { bans.set(t.uid, t.n); enforce(); }
+      }
+    } else if (p.ok) take(id, d);
+  }
   let next = 2, it = 'bot', lastTag = Date.now();
   const vec = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
   const take = (id, d) => {
-    if (d && vec(d.h) && vec(d.l) && vec(d.r) && Number.isFinite(d.y)) Object.assign(players.get(id), { h: d.h, l: d.l, r: d.r, y: d.y });
+    if (d && vec(d.h) && vec(d.l) && vec(d.r) && Number.isFinite(d.y)) Object.assign(players.get(id), { h: d.h, l: d.l, r: d.r, y: d.y, n: String(d.n).slice(0, 12), c: Number(d.c) & 0xffffff, t: Number(d.t) });
   };
-  myId = 1; send = d => take(1, d);
+  myId = 1; send = d => msg(1, d); listen(peer);
+  signText(`${ROOM}|${ROOM}|`).then(sig => send({ hello: me.uid, sig, n: me.name, bans: me.bans }));
   peer.on('connection', conn => {
     const id = next++;
-    conn.on('open', () => { players.set(id, { conn, score: 0 }); conn.send({ id }); });
-    conn.on('data', d => players.has(id) && take(id, d));
+    conn.on('open', () => { const nonce = crypto.randomUUID(); players.set(id, { conn, score: 0, pid: conn.peer, nonce, role: 0 }); conn.send({ id, nonce }); });
+    conn.on('data', d => msg(id, d));
     conn.on('close', () => players.delete(id));
   });
   const bot = new V(0, .6, -8);
@@ -299,16 +502,16 @@ function host(peer) {
       if (id !== it) p.score += .05;
       if (id !== it && t.h && now - lastTag > 3000 && [t.l, t.r, t.h].some(h => Math.hypot(h[0]-p.h[0], h[1]-p.h[1], h[2]-p.h[2]) < .6)) { it = id; lastTag = now; }
     }
-    const snap = { it, p: [...players].filter(([, p]) => p.h).map(([id, { conn, ...p }]) => ({ id, ...p })) };
-    for (const p of players.values()) if (p.conn?.open) p.conn.send(snap);
-    apply(snap);
+    const snap = { it, p: [...players].filter(([, p]) => p.h).map(([id, { conn, uid, nonce, ok, ...p }]) => ({ id, ...p })) };
+    for (const p of players.values()) if (p.conn?.open && p.ok) p.conn.send(p.role ? { ...snap, bans: [...bans] } : snap);
+    apply(players.get(1)?.role ? { ...snap, bans: [...bans] } : snap);
   }, 50);
 }
 
 function connect() {
   let peer = new Peer(ROOM), done = false;
   const retry = () => {
-    if (done) return; done = true; peer.destroy(); send = () => {};
+    if (done || stopped) return; done = true; peer.destroy(); send = () => {};
     $('hud').textContent = 'Reconnecting…'; setTimeout(connect, 1000 + Math.random() * 2000);
   };
   peer.on('open', () => host(peer));
@@ -317,6 +520,7 @@ function connect() {
     peer.destroy(); peer = new Peer();
     peer.on('error', retry);
     peer.on('open', () => {
+      listen(peer);
       const conn = peer.connect(ROOM);
       conn.on('data', apply); conn.on('close', retry);
       send = d => conn.open && conn.send(d);
@@ -333,7 +537,7 @@ renderer.setAnimationLoop(() => {
   const vr = renderer.xr.isPresenting;
   let holding = false;
   if (!vr) flatMovement();
-  vel.y -= 9.8 * dt;
+  vel.y -= GRAVITY * dt;
   if (vr) { snapTurn(); holding = armMovement(dt); }
   if (!holding) rig.position.addScaledVector(vel, dt);
   if (!vr && jumpHeld && onWall) vel.y = 4;
@@ -348,8 +552,9 @@ renderer.setAnimationLoop(() => {
   });
   if ((sendTimer += dt) > 0.05) {
     sendTimer = 0;
-    send({ h: head.toArray(), l: hands[0].pos.toArray(), r: hands[1].pos.toArray(), y: euler.y });
+    send({ n: me.name, c: me.color, t: me.hat, h: head.toArray(), l: hands[0].pos.toArray(), r: hands[1].pos.toArray(), y: euler.y });
   }
+  banStick();
   renderer.render(scene, camera);
 });
 </script></body></html>
