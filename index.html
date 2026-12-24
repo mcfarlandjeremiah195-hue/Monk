@@ -1,106 +1,355 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Courtwork XR Basketball</title>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Arm Tag</title>
 <style>
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#10151d;font-family:system-ui,Arial;color:#fff}
-#hud{position:fixed;top:12px;left:12px;z-index:5;background:#10151ddd;padding:12px 14px;border:1px solid #ffffff30;border-radius:12px;max-width:300px}
-#score{font-size:22px;font-weight:800;color:#ffb45c}#hud small{display:block;color:#d4deeb;line-height:1.4;margin-top:5px}
-#start{position:fixed;inset:0;display:grid;place-items:center;z-index:10;background:#07101dcc}
-#panel{width:min(88vw,440px);padding:24px;border-radius:18px;background:#111c2bee;border:1px solid #ffffff35}
-button{border:0;border-radius:12px;padding:13px 18px;font-weight:800;font-size:16px;background:#ff8a24;color:#171717;cursor:pointer}
-#enter{width:100%;margin-top:12px}#status{font-size:13px;color:#cbd5e1;margin-top:12px;line-height:1.4}
-</style>
-</head><body>
-<div id="hud"><b>COURTWORK XR</b><div id="score">SCORE 0</div><small>VR: Left stick move, right stick turn. Hold GRIP to grab; release GRIP to throw. AI defender guards you.<br>Desktop preview: click to pick up, click again to shoot.</small></div>
-<div id="start"><div id="panel"><h1>COURTWORK XR</h1><p>Basketball in WebXR. Enter the court, grab the ball and shoot. A defensive AI player will track your position and contest shots.</p><button id="enter">ENTER COURT</button><div id="status">Open this HTTPS page in Meta Quest Browser. Use the VR button to enter immersive mode.</div></div></div>
+body{margin:0;overflow:hidden;font:600 16px system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+#hud{position:fixed;top:calc(8px + env(safe-area-inset-top));left:8px;padding:8px 12px;background:#14332bcc;color:#fff;border-radius:8px}
+button{position:fixed;border:0;border-radius:40px;background:#ffcf33;color:#14332b;font:700 17px system-ui;padding:14px 22px}
+#vr{top:calc(8px + env(safe-area-inset-top));right:8px}
+#jump{right:24px;bottom:40px;width:88px;height:88px}
+#stick{position:fixed;left:30px;bottom:40px;width:100px;height:100px;border-radius:50%;border:3px solid #fff9;pointer-events:none}
+</style></head><body>
+<div id="hud">Connecting…</div>
+<button id="vr" disabled>Checking VR…</button>
+<div id="stick"></div><button id="jump">Jump</button>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { VRButton } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/webxr/VRButton.js';
-const scene=new THREE.Scene();scene.background=new THREE.Color(0x8db6d8);scene.fog=new THREE.Fog(0x8db6d8,24,70);
-const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.05,100);camera.position.set(0,1.65,5.8);
-const playerRig=new THREE.Group();scene.add(playerRig);playerRig.add(camera);
-const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;document.body.appendChild(renderer.domElement);
-scene.add(new THREE.HemisphereLight(0xffffff,0x526070,2));const sun=new THREE.DirectionalLight(0xffffff,2);sun.position.set(-5,10,7);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
-const M=(c,r=.8,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
-const wood=M(0xb66b32),white=M(0xf4eee0),dark=M(0x182333),orange=M(0xf07818),skin=M(0x9b5734),jersey=M(0x245bd5);
-function box(w,h,d,ma,x,y,z){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),ma);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o}
-box(18,.18,28,wood,0,-.1,-3);
-for(let x of [-7.8,7.8])box(.05,.012,25,white,x,.005,-3);
-for(let z of [9.4,-15.4])box(16,.012,.05,white,0,.005,z);
-let mid=new THREE.Mesh(new THREE.RingGeometry(1.78,1.84,64),white);mid.rotation.x=-Math.PI/2;mid.position.set(0,.005,1.5);scene.add(mid);
-for(let x of [-8.9,8.9])box(.2,5,28,dark,x,2.4,-3);for(let z of [-16.8,10.8])box(18,5,.2,dark,0,2.4,z);
-const hoopZ=-10.8,hoopY=3.05;
-box(1.9,1.17,.1,white,0,4.05,hoopZ-.25);box(.62,.035,.035,orange,0,3.72,hoopZ-.17);
-let rim=new THREE.Mesh(new THREE.TorusGeometry(.235,.025,12,48),orange);rim.rotation.x=Math.PI/2;rim.position.set(0,hoopY,hoopZ);scene.add(rim);
-let net=new THREE.Group();for(let i=0;i<12;i++){let a=i*Math.PI*2/12;net.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(Math.cos(a)*.23,hoopY-.02,hoopZ+Math.sin(a)*.23),new THREE.Vector3(Math.cos(a)*.13,hoopY-.55,hoopZ+Math.sin(a)*.13)]),new THREE.LineBasicMaterial({color:0xffffff})))}scene.add(net);
-function makeBall(pos){let g=new THREE.Group();let s=new THREE.Mesh(new THREE.SphereGeometry(.12,24,20),orange);s.castShadow=true;g.add(s);for(let k=0;k<3;k++){let t=new THREE.Mesh(new THREE.TorusGeometry(.121,.003,6,40),dark);t.rotation.set(k===0?0:Math.PI/2,k===1?0:Math.PI/2,k===2?0:Math.PI/2);g.add(t)}g.position.copy(pos);g.userData={v:new THREE.Vector3(),held:false,scored:false,prev:pos.clone()};scene.add(g);return g}
-let balls=[],ball=makeBall(new THREE.Vector3(0,1.35,2.8));balls.push(ball);let score=0;const scoreEl=document.querySelector('#score');function setScore(n){score=n;scoreEl.textContent='SCORE '+score}
-const controllers=[];for(let i=0;i<2;i++){let c=renderer.xr.getController(i);playerRig.add(c);c.userData.grab=null;c.userData.inputSource=null;
- c.addEventListener('connected',e=>{c.userData.inputSource=e.data});
- c.addEventListener('disconnected',()=>{c.userData.inputSource=null;if(c.userData.grab)release(c)});
- // Quest controller GRIP button: squeeze events, not trigger/select events.
- c.addEventListener('squeezestart',()=>grab(c));c.addEventListener('squeezeend',()=>release(c));
- controllers.push(c)}
-function grab(c){if(c.userData.grab)return;let hand=new THREE.Vector3();c.getWorldPosition(hand);let best=null,d0=.65;for(let b of balls){let d=b.position.distanceTo(hand);if(!b.userData.held&&d<d0){best=b;d0=d}}if(best){best.userData.held=true;best.userData.v.set(0,0,0);c.userData.grab=best}}
-function release(c){let b=c.userData.grab;if(!b)return;b.userData.held=false;let q=new THREE.Quaternion();c.getWorldQuaternion(q);let dir=new THREE.Vector3(0,0,-1).applyQuaternion(q);b.userData.v.copy(dir.multiplyScalar(7.8));b.userData.v.y+=1.3;c.userData.grab=null}
-function stickAxes(c){let gp=c.userData.inputSource?.gamepad;if(!gp||!gp.axes||gp.axes.length<2)return [0,0];let a=gp.axes;let x=0,y=0;if(a.length>=4){x=a[a.length-2];y=a[a.length-1]}else{x=a[0];y=a[1]}return [Math.abs(x)<.13?0:x,Math.abs(y)<.13?0:y]}
-let heldDesktop=false;renderer.domElement.addEventListener('pointerdown',()=>{if(renderer.xr.isPresenting)return;if(!heldDesktop){heldDesktop=true;ball.userData.held=true}else{heldDesktop=false;ball.userData.held=false;let d=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);ball.userData.v.copy(d.multiplyScalar(8));ball.userData.v.y+=1.2;ball=makeBall(new THREE.Vector3(0,1.35,2.8));balls.push(ball)}});
-/* Defensive AI player: tracks the player's court position, stays between player and hoop,
-   shuffles laterally, and raises its arms to contest a shot. */
-const defender=new THREE.Group();scene.add(defender);
-let body=new THREE.Mesh(new THREE.CylinderGeometry(.25,.31,.95,16),jersey);body.position.y=.92;body.castShadow=true;defender.add(body);
-let head=new THREE.Mesh(new THREE.SphereGeometry(.19,16,12),skin);head.position.y=1.55;head.castShadow=true;defender.add(head);
-const limbMat=skin,armGeo=new THREE.CylinderGeometry(.065,.08,.62,10);
-let arms=[];for(let side of [-1,1]){let a=new THREE.Mesh(armGeo,limbMat);a.position.set(side*.34,1.05,0);a.rotation.z=side*.28;a.castShadow=true;defender.add(a);arms.push(a)}
-let legGeo=new THREE.CylinderGeometry(.09,.11,.65,10);for(let side of [-1,1]){let l=new THREE.Mesh(legGeo,dark);l.position.set(side*.13,.28,0);defender.add(l)}
-const shadow=new THREE.Mesh(new THREE.CircleGeometry(.38,24),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.22}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.012;defender.add(shadow);
-defender.position.set(0,0,-5.4);
-const vrButton=VRButton.createButton(renderer);document.body.appendChild(vrButton);
-document.querySelector('#enter').onclick=()=>{document.querySelector('#start').style.display='none';document.querySelector('#status').textContent='Court ready. Use the VR button to enter immersive mode.'};
-function playerPos(){let p=new THREE.Vector3();renderer.xr.getCamera().getWorldPosition(p);return p}
-function updateLocomotion(dt){
- if(!renderer.xr.isPresenting)return;
- // Left thumbstick walks relative to the headset's facing direction.
- const [lx,ly]=stickAxes(controllers[0]);
- const [rx,ry]=stickAxes(controllers[1]);
- let forward=new THREE.Vector3();camera.getWorldDirection(forward);forward.y=0;forward.normalize();
- let right=new THREE.Vector3().crossVectors(forward,new THREE.Vector3(0,1,0)).normalize();
- const move=forward.multiplyScalar(-ly).addScaledVector(right,lx);
- if(move.lengthSq()>1)move.normalize();
- playerRig.position.addScaledVector(move,3.4*dt);
- playerRig.position.x=THREE.MathUtils.clamp(playerRig.position.x,-7.2,7.2);
- playerRig.position.z=THREE.MathUtils.clamp(playerRig.position.z,-14.5,9.0);
- // Right thumbstick turns the player smoothly.
- playerRig.rotation.y-=rx*2.1*dt;
+import * as THREE from 'three';
+const V = THREE.Vector3, $ = id => document.getElementById(id);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9ed8e8);
+const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.05, 200);
+const rig = new THREE.Group(); rig.add(camera); scene.add(rig);
+camera.position.y = 1.6;
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;
+document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x355e3b, 2.2));
+
+// Map: [x, y, z, width, height, depth, color]
+const boxes = [];
+function box(x, y, z, w, h, d, c) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: c }));
+  m.position.set(x, y, z); scene.add(m);
+  boxes.push(new THREE.Box3().setFromCenterAndSize(m.position, new V(w, h, d)));
 }
-function update(dt){
- updateLocomotion(dt);
- let pp=playerPos();let toHoop=new THREE.Vector3(0,0,hoopZ).sub(pp);toHoop.y=0;toHoop.normalize();
- // AI positions itself between the hoop and player, with a lateral offset that reacts to ball side.
- let desired=new THREE.Vector3(pp.x*.42,0,pp.z- toHoop.z*1.65);
- desired.x=THREE.MathUtils.clamp(desired.x,-6.8,6.8);desired.z=THREE.MathUtils.clamp(desired.z,-8.6,7.8);
- let hasBall=balls.some(b=>b.userData.held);
- if(hasBall){desired.x+=Math.sin(performance.now()*.0012)*.45}
- let dx=desired.x-defender.position.x,dz=desired.z-defender.position.z;
- let speed=hasBall?2.5:1.8;let len=Math.hypot(dx,dz);if(len>.04){defender.position.x+=dx/len*Math.min(len,speed*dt);defender.position.z+=dz/len*Math.min(len,speed*dt)}
- defender.lookAt(pp.x,1,pp.z);
- let shotThreat=balls.some(b=>!b.userData.held&&b.userData.v.length()>2&&b.position.z<0);
- arms.forEach((a,i)=>{let target=shotThreat?(-.95):(-.35);a.rotation.z+=( (i===0?target:-target)-a.rotation.z)*Math.min(1,dt*7);a.rotation.x+=(shotThreat?-.8:0-a.rotation.x)*Math.min(1,dt*5)});
- for(let c of controllers){let b=c.userData.grab;if(b){let p=new THREE.Vector3(0,0,-.22).applyMatrix4(c.matrixWorld);b.position.lerp(p,.8)}}
- for(let b of balls){let u=b.userData;if(u.held)continue;u.prev.copy(b.position);u.v.y-=9.8*dt;b.position.addScaledVector(u.v,dt);
- if(b.position.y<.12){b.position.y=.12;u.v.y=Math.abs(u.v.y)*.66;u.v.x*=.82;u.v.z*=.82;if(Math.abs(u.v.y)<.5)u.v.y=0}
- if(Math.abs(b.position.x)>8.5){b.position.x=Math.sign(b.position.x)*8.5;u.v.x*=-.65}
- if(b.position.z>10||b.position.z< -16){b.position.z=Math.max(-16,Math.min(10,b.position.z));u.v.z*=-.65}
- let dzb=b.position.z-hoopZ;if(Math.abs(dzb)<.16&&b.position.y>hoopY-.18&&b.position.y<hoopY+.18&&Math.abs(b.position.x)<.32){u.v.x+=Math.sign(b.position.x||1)*1.2;u.v.z+=Math.sign(dzb||1)*1.2;u.v.y=Math.abs(u.v.y)*.7}
- if(Math.abs(dzb)<.15&&b.position.y>3.5&&b.position.y<4.65&&Math.abs(b.position.x)<1){u.v.z=Math.abs(u.v.z)*.7}
- if(!u.scored&&u.prev.y>hoopY+.04&&b.position.y<=hoopY+.04&&b.position.y>hoopY-.7&&Math.abs(b.position.x)<.19&&Math.abs(dzb)<.19){u.scored=true;setScore(score+2);setTimeout(()=>{if(b!==ball){scene.remove(b);balls.splice(balls.indexOf(b),1)}},900)}
- if(u.scored&&b.position.y<.5)u.scored=false;b.rotation.x+=u.v.z*dt*2;b.rotation.z-=u.v.x*dt*2;
- // AI can contest/interfere near its body; light physical bump, not an impossible ball magnet.
- let near=b.position.distanceTo(new THREE.Vector3(defender.position.x,1.05,defender.position.z));if(near<.52&&b.position.y<2.2){let away=b.position.clone().sub(new THREE.Vector3(defender.position.x,1.05,defender.position.z)).normalize();u.v.addScaledVector(away,2.0*dt)}
- }
+box(0,-0.5,0, 30,1,30, 0x4f8a4b);
+for (const s of [-15, 15]) { box(s,3,0, 1,6,31, 0x7b6a58); box(0,3,s, 31,6,1, 0x6d5d4d); }
+[[-6,-6],[6,-5],[-5,7],[7,6],[0,-10]].forEach(([x,z]) => { box(x,3,z, 1.2,6,1.2, 0x8a5a32); box(x,6.2,z, 3.5,.4,3.5, 0x2f7d46); });
+[[0,.5,-4,2,1],[3,1,0,2,2],[6,1.5,0,2,3],[-4,.75,0,2.5,1.5],[-8,1.5,3,2,3],[0,1,8,4,2]].forEach(([x,y,z,w,h]) => box(x,y,z,w,h,w, 0xc98a4b));
+
+const sign = document.createElement('canvas'); sign.width = 512; sign.height = 256;
+const signTex = new THREE.CanvasTexture(sign);
+const board = new THREE.Mesh(new THREE.PlaneGeometry(8, 4), new THREE.MeshBasicMaterial({ map: signTex }));
+board.position.set(0, 3.5, -14.4); scene.add(board);
+function drawBoard(lines) {
+  const g = sign.getContext('2d');
+  g.fillStyle = '#14332b'; g.fillRect(0, 0, 512, 256);
+  g.fillStyle = '#ffcf33'; g.font = 'bold 30px sans-serif';
+  lines.slice(0, 7).forEach((t, i) => g.fillText(t, 20, 40 + i * 34));
+  signTex.needsUpdate = true;
 }
-let last=performance.now();renderer.setAnimationLoop(()=>{let now=performance.now(),dt=Math.min((now-last)/1000,.033);last=now;update(dt);renderer.render(scene,camera)});
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+const pads = [[-10,-10],[10,10],[10,-10]];
+pads.forEach(([x, z]) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, .15, 24), new THREE.MeshLambertMaterial({ color: 0xff5fa2 })); m.position.set(x, .08, z); scene.add(m); });
+let audio;
+addEventListener('pointerdown', () => audio ||= new AudioContext());
+function beep(f) {
+  if (!audio) return;
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.frequency.value = f; g.gain.setValueAtTime(.2, audio.currentTime); g.gain.exponentialRampToValueAtTime(.001, audio.currentTime + .4);
+  o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + .4);
+}
+
+// Push a sphere out of the map. Returns the surface normal if it touched.
+const q = new V(), n = new V();
+function collide(p, r) {
+  let hit = null;
+  for (const b of boxes) {
+    b.clampPoint(p, q);
+    n.subVectors(p, q);
+    const len = n.length();
+    if (len >= r) continue;
+    if (len > 1e-6) { n.divideScalar(len); p.copy(q).addScaledVector(n, r); }
+    else {
+      let best = Infinity, axis, sign;
+      for (const a of ['x','y','z']) for (const s of [-1, 1]) {
+        const d = Math.abs(p[a] - (s < 0 ? b.min[a] : b.max[a]));
+        if (d < best) { best = d; axis = a; sign = s; }
+      }
+      n.set(0,0,0)[axis] = sign;
+      p[axis] = (sign < 0 ? b.min[axis] : b.max[axis]) + sign * r;
+    }
+    hit = n.clone();
+  }
+  return hit;
+}
+
+const ball = (r, c) => new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), new THREE.MeshLambertMaterial({ color: c }));
+const hands = [0, 1].map(() => {
+  const mesh = ball(0.09, 0xffcf33); scene.add(mesh);
+  return { mesh, pos: new V(), anchor: null, normal: null, ready: false };
+});
+const grips = [0, 1].map(i => { const g = renderer.xr.getControllerGrip(i); rig.add(g); return g; });
+const sources = [];
+[0, 1].forEach(i => {
+  const c = renderer.xr.getController(i); rig.add(c);
+  c.addEventListener('connected', e => sources[i] = e.data);
+  c.addEventListener('disconnected', () => sources[i] = null);
+});
+
+// Enter VR
+const vrBtn = $('vr');
+let session = null;
+const touchUI = v => ['stick','jump'].forEach(id => $(id).style.display = v ? '' : 'none');
+(navigator.xr ? navigator.xr.isSessionSupported('immersive-vr') : Promise.resolve(false)).then(ok => {
+  vrBtn.disabled = !ok;
+  vrBtn.textContent = ok ? 'Enter VR' : (isSecureContext ? 'No VR headset' : 'VR needs https');
+}).catch(() => vrBtn.textContent = 'VR unavailable');
+vrBtn.onclick = async () => {
+  if (session) return session.end();
+  try {
+    session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] });
+    session.addEventListener('end', () => {
+      session = null; vrBtn.textContent = 'Enter VR'; touchUI(true);
+      camera.position.set(0, 1.6, 0); camera.rotation.set(pitch, 0, 0); respawn();
+    });
+    await renderer.xr.setSession(session);
+    vrBtn.textContent = 'Exit VR'; touchUI(false); respawn();
+  } catch (e) { $('hud').textContent = 'Could not start VR: ' + e.message; }
+};
+
+// Touch, mouse and keys
+let pitch = 0, yaw = 0, jump = false, moveId = null, lookId = null, start, last;
+const move = { x: 0, y: 0 }, keys = {};
+const el = renderer.domElement;
+el.onpointerdown = e => {
+  if (e.clientX < innerWidth/2 && e.pointerType === 'touch') { moveId = e.pointerId; start = [e.clientX, e.clientY]; }
+  else { lookId = e.pointerId; last = [e.clientX, e.clientY]; }
+  el.setPointerCapture(e.pointerId);
+};
+el.onpointermove = e => {
+  if (e.pointerId === moveId) {
+    move.x = THREE.MathUtils.clamp((e.clientX - start[0]) / 50, -1, 1);
+    move.y = THREE.MathUtils.clamp((e.clientY - start[1]) / 50, -1, 1);
+  } else if (e.pointerId === lookId) {
+    yaw -= (e.clientX - last[0]) * 0.005;
+    pitch = THREE.MathUtils.clamp(pitch - (e.clientY - last[1]) * 0.005, -1.4, 1.4);
+    last = [e.clientX, e.clientY];
+  }
+};
+el.onpointerup = el.onpointercancel = e => {
+  if (e.pointerId === moveId) { moveId = null; move.x = move.y = 0; }
+  if (e.pointerId === lookId) lookId = null;
+};
+let jumpHeld = false, onWall = false;
+$('jump').onpointerdown = () => jump = jumpHeld = true;
+$('jump').onpointerup = $('jump').onpointercancel = $('jump').onpointerleave = () => jumpHeld = false;
+onkeydown = e => { keys[e.code] = true; if (e.code === 'Space') jump = true; };
+onkeyup = e => keys[e.code] = false;
+onresize = () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); if (!session) renderer.setSize(innerWidth, innerHeight); };
+
+// Movement
+const vel = new V(), head = new V();
+let history = [], turned = false, grounded = false;
+const resetHands = () => hands.forEach(h => { h.ready = false; h.anchor = null; });
+function respawn() { rig.position.set((Math.random()-.5)*4, 0, 2); vel.set(0,0,0); history = []; resetHands(); }
+function headPos() { rig.updateMatrixWorld(true); return camera.getWorldPosition(head); }
+
+function armMovement(dt) {
+  const total = new V(); let count = 0;
+  headPos();
+  hands.forEach((h, i) => {
+    const target = grips[i].getWorldPosition(new V());
+    target.sub(head).multiplyScalar(1.2).add(head); // slightly longer arms
+    if (!h.ready || h.pos.distanceTo(target) > 2) { h.pos.copy(target); h.ready = true; h.anchor = null; }
+    if (h.anchor && target.clone().sub(h.anchor).dot(h.normal) > 0.03) h.anchor = null;
+    if (!h.anchor) {
+      const from = h.pos.clone(), steps = Math.max(1, Math.ceil(from.distanceTo(target) / 0.06));
+      for (let s = 1; s <= steps; s++) {
+        h.pos.lerpVectors(from, target, s / steps);
+        const hit = collide(h.pos, 0.09);
+        if (hit) {
+          h.anchor = h.pos.clone(); h.normal = hit;
+          sources[i]?.gamepad?.hapticActuators?.[0]?.pulse(0.4, 30);
+          break;
+        }
+      }
+    }
+    if (h.anchor) { h.pos.copy(h.anchor); total.add(h.anchor).sub(target); count++; }
+  });
+  if (count) {
+    total.divideScalar(count);
+    rig.position.add(total);
+    history.push(total.divideScalar(dt)); if (history.length > 6) history.shift();
+    vel.set(0,0,0);
+  } else if (history.length) { // let go: launch
+    history.forEach(v => vel.add(v));
+    vel.divideScalar(history.length).multiplyScalar(1.15).clampLength(0, 8);
+    history = [];
+  }
+  return count > 0;
+}
+
+function flatMovement() {
+  const x = move.x + (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+  const z = move.y + (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
+  const s = Math.sin(yaw), c = Math.cos(yaw);
+  vel.x = (x*c + z*s) * 4.5; vel.z = (z*c - x*s) * 4.5;
+  if (jump && grounded) vel.y = 6.5;
+  camera.rotation.set(pitch, yaw, 0, 'YXZ');
+}
+
+function snapTurn() {
+  const src = sources.find(s => s?.handedness === 'right');
+  const x = src?.gamepad?.axes[2] ?? 0;
+  if (Math.abs(x) < 0.3) turned = false;
+  if (turned || Math.abs(x) < 0.7) return;
+  turned = true;
+  const before = headPos().clone();
+  rig.rotation.y -= Math.sign(x) * Math.PI / 6;
+  rig.position.add(before.sub(headPos()));
+  resetHands();
+}
+
+function bodyPhysics() {
+  const body = headPos().clone(); body.y -= 0.4;
+  const fixed = body.clone();
+  grounded = false; onWall = false;
+  for (let i = 0; i < 2; i++) {
+    const hit = collide(fixed, 0.3);
+    if (!hit) break;
+    const into = vel.dot(hit);
+    if (into < 0) vel.addScaledVector(hit, -into);
+    if (hit.y > 0.7) grounded = true; else if (Math.abs(hit.y) < 0.3) onWall = true;
+  }
+  rig.position.add(fixed.sub(body));
+  if (pads.some(([x, z]) => head.y < 1.5 && Math.hypot(head.x - x, head.z - z) < 1)) { vel.y = 11; beep(300); }
+  if (rig.position.y < -15) respawn();
+}
+
+// Multiplayer: the first player in a room runs it
+let myId, itId, send = () => {}, sendTimer = 0;
+const others = new Map();
+const ROOM = 'armtag-' + (location.host + location.pathname + location.hash).replace(/[^a-z0-9]/gi, '');
+function apply(d) {
+  if (d.id) { myId = d.id; return; }
+  const was = itId;
+    itId = d.it;
+    const seen = new Set();
+    for (const p of d.p) {
+      if (p.id === myId) continue;
+      seen.add(p.id);
+      let o = others.get(p.id);
+      if (!o) {
+        o = { h: ball(0.25, 0x8b5e3c), l: ball(0.09, 0x8b5e3c), r: ball(0.09, 0x8b5e3c) };
+        for (const x of [-0.09, 0.09]) { const eye = ball(0.045, 0x111111); eye.position.set(x, 0.05, -0.23); o.h.add(eye); }
+        scene.add(o.h, o.l, o.r); others.set(p.id, o);
+      }
+      o.h.position.fromArray(p.h); o.l.position.fromArray(p.l); o.r.position.fromArray(p.r);
+      o.h.rotation.y = p.y;
+      for (const m of [o.h, o.l, o.r]) m.material.color.set(p.id === itId ? 0xe0342b : 0x8b5e3c);
+    }
+    for (const [id, o] of others) if (!seen.has(id)) { scene.remove(o.h, o.l, o.r); others.delete(id); }
+    hands.forEach(h => h.mesh.material.color.set(itId === myId ? 0xe0342b : 0xffcf33));
+  if (was !== itId && (was === myId || itId === myId)) {
+    beep(itId === myId ? 160 : 700);
+    sources.forEach(c => c?.gamepad?.hapticActuators?.[0]?.pulse(1, 200));
+  }
+  const score = p => Math.floor(p.score);
+  const mine = d.p.find(p => p.id === myId);
+  $('hud').textContent = (itId === myId ? 'You’re it! Tag someone' : 'Run!') + (mine ? `  Score ${score(mine)}` : '');
+  drawBoard(['Seconds survived', ...[...d.p].sort((a, b) => b.score - a.score).map(p =>
+    `${p.id === myId ? 'You' : p.id === 'bot' ? 'Bot' : 'Player ' + p.id}: ${score(p)}${p.id === itId ? '  (it)' : ''}`)]);
+}
+
+function host(peer) {
+  const players = new Map([[1, { score: 0 }]]);
+  let next = 2, it = 'bot', lastTag = Date.now();
+  const vec = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
+  const take = (id, d) => {
+    if (d && vec(d.h) && vec(d.l) && vec(d.r) && Number.isFinite(d.y)) Object.assign(players.get(id), { h: d.h, l: d.l, r: d.r, y: d.y });
+  };
+  myId = 1; send = d => take(1, d);
+  peer.on('connection', conn => {
+    const id = next++;
+    conn.on('open', () => { players.set(id, { conn, score: 0 }); conn.send({ id }); });
+    conn.on('data', d => players.has(id) && take(id, d));
+    conn.on('close', () => players.delete(id));
+  });
+  const bot = new V(0, .6, -8);
+  setInterval(() => {
+    const me = players.get(1), now = Date.now();
+    if (players.size === 1 && me.h) { // practice bot when alone
+      const dir = new V(me.h[0] - bot.x, 0, me.h[2] - bot.z).normalize();
+      if (it !== 'bot') dir.negate().applyAxisAngle(camera.up, Math.sin(now / 900));
+      if (it !== 'bot' || now - lastTag > 3000) bot.addScaledVector(dir, .13);
+      bot.x = THREE.MathUtils.clamp(bot.x, -13, 13); bot.z = THREE.MathUtils.clamp(bot.z, -13, 13);
+      const h = bot.toArray();
+      players.set('bot', { score: players.get('bot')?.score ?? 0, h, l: [bot.x - .3, .3, bot.z], r: [bot.x + .3, .3, bot.z], y: Math.atan2(-dir.x, -dir.z) });
+    } else if (players.size > 2 || !me.h) players.delete('bot');
+    if (!players.has(it)) it = players.has('bot') ? 'bot' : 1;
+    const t = players.get(it);
+    for (const [id, p] of players) {
+      if (!p.h) continue;
+      if (id !== it) p.score += .05;
+      if (id !== it && t.h && now - lastTag > 3000 && [t.l, t.r, t.h].some(h => Math.hypot(h[0]-p.h[0], h[1]-p.h[1], h[2]-p.h[2]) < .6)) { it = id; lastTag = now; }
+    }
+    const snap = { it, p: [...players].filter(([, p]) => p.h).map(([id, { conn, ...p }]) => ({ id, ...p })) };
+    for (const p of players.values()) if (p.conn?.open) p.conn.send(snap);
+    apply(snap);
+  }, 50);
+}
+
+function connect() {
+  let peer = new Peer(ROOM), done = false;
+  const retry = () => {
+    if (done) return; done = true; peer.destroy(); send = () => {};
+    $('hud').textContent = 'Reconnecting…'; setTimeout(connect, 1000 + Math.random() * 2000);
+  };
+  peer.on('open', () => host(peer));
+  peer.on('error', e => {
+    if (e.type !== 'unavailable-id') { if (myId !== 1) retry(); return; }
+    peer.destroy(); peer = new Peer();
+    peer.on('error', retry);
+    peer.on('open', () => {
+      const conn = peer.connect(ROOM);
+      conn.on('data', apply); conn.on('close', retry);
+      send = d => conn.open && conn.send(d);
+      setTimeout(() => conn.open || retry(), 8000);
+    });
+  });
+}
+
+respawn(); connect();
+const clock = new THREE.Clock();
+const quat = new THREE.Quaternion(), euler = new THREE.Euler();
+renderer.setAnimationLoop(() => {
+  const dt = Math.max(0.001, Math.min(clock.getDelta(), 0.05));
+  const vr = renderer.xr.isPresenting;
+  let holding = false;
+  if (!vr) flatMovement();
+  vel.y -= 9.8 * dt;
+  if (vr) { snapTurn(); holding = armMovement(dt); }
+  if (!holding) rig.position.addScaledVector(vel, dt);
+  if (!vr && jumpHeld && onWall) vel.y = 4;
+  bodyPhysics();
+  if (vr && grounded && !holding) { vel.x *= 0.85; vel.z *= 0.85; }
+  jump = false;
+
+  headPos(); camera.getWorldQuaternion(quat); euler.setFromQuaternion(quat, 'YXZ');
+  hands.forEach((h, i) => {
+    if (!vr) h.pos.set(i ? 0.3 : -0.3, -0.3, -0.55).applyAxisAngle(camera.up, euler.y).add(head);
+    h.mesh.position.copy(h.pos);
+  });
+  if ((sendTimer += dt) > 0.05) {
+    sendTimer = 0;
+    send({ h: head.toArray(), l: hands[0].pos.toArray(), r: hands[1].pos.toArray(), y: euler.y });
+  }
+  renderer.render(scene, camera);
+});
 </script></body></html>
