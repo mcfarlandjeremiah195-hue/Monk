@@ -1,3 +1,4 @@
+import { setupVoice } from './voice.js';
 import { SHOP as OWNER_SHOP } from './gtstore.js';
 import { touch, setupTouch } from './touch.js';
 import * as THREE from 'three';
@@ -1912,3 +1913,4 @@ window.__monke = {
 
 // the owner never runs out of Shiny Rocks
 setInterval(() => { if (me.tier === 'owner') OWNER_SHOP.rocks = 999999999; }, 1000);
+setupVoice(() => (net.online ? net.code : null));
