@@ -1483,7 +1483,18 @@ function idleFrame(dt) {
   camera.quaternion.setFromEuler(_e.set(mover.pitch, mover.yaw, 0, 'YXZ'));
   camera.position.copy(mover.pos);
   if (touch.on && scene.fog) { scene.fog.near = 9000; scene.fog.far = 10000; } // phone: fog off
+  if (touch.on) plainMap();
   if (touch.on) phoneInfo();
+}
+// test: phones draw the map in plain colors instead of its own shader
+let plainCount = 0;
+function plainMap() {
+  scene.traverse((o) => {
+    const m = o.material;
+    if (!o.isMesh || !m?.uniforms?.arr0) return;
+    o.material = new THREE.MeshNormalMaterial({ flatShading: true, side: m.side, fog: false });
+    plainCount++;
+  });
 }
 // temporary: shows where phone mode thinks you are
 let infoEl = null, lastErr = 'none';
@@ -1506,7 +1517,7 @@ function phoneInfo() {
     document.body.append(infoEl);
   }
   const n = (v) => v.toArray().map((x) => x.toFixed(1)).join(', ');
-  infoEl.textContent = `you: ${n(mover.pos)}\nspawn: ${n(map.spawn.pos)}\nfloor: ${mover.grounded}  killY: ${map.killY}\nzones: ${[...(map.zones?.shown || [])].join(' ') || 'none'}\nerror: ${lastErr}\ngraphics: ${gfxErr}\ndrawn: ${renderer.info.render.triangles} triangles, textures per shader: ${renderer.capabilities.maxTextures}`;
+  infoEl.textContent = `you: ${n(mover.pos)}\nspawn: ${n(map.spawn.pos)}\nfloor: ${mover.grounded}  killY: ${map.killY}\nzones: ${[...(map.zones?.shown || [])].join(' ') || 'none'}\nerror: ${lastErr}\nplain map parts: ${plainCount}\ngraphics: ${gfxErr}\ndrawn: ${renderer.info.render.triangles} triangles, textures per shader: ${renderer.capabilities.maxTextures}`;
 }
 
 // ------------------------------------------------------------------ loop
