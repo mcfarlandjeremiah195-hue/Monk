@@ -129,6 +129,7 @@ export function setWearTier(t) {
 export function canWear(id, tier, all = true) {
   const c = BY_ID[id];
   if (!c?.exclusive) return true;
+  if ((tier === 'dev' || tier === 'mod') && c.tier !== 'owner') return true; // staff: everything but the owner's things
   if (c.tier) return tier === 'owner' || [].concat(c.tier).includes(tier);
   return all && tier === 'owner'; // (DEV's unlock all opens the normal cosmetics only, not the staff items)
 }
@@ -139,6 +140,7 @@ export function canWearGT(gtid, tier, all = true) {
   BY_GTID ??= Object.fromEntries(COSMETICS.filter((c) => c.gtid).map((c) => [c.gtid, c]));
   const c = BY_GTID[gtid];
   if (c) return canWear(c.id, tier, all);
+  if (tier === 'dev' || tier === 'mod') return true;
   return !GT_STAFF.has(String(gtid).split('~')[0]) || (all && tier === 'owner');
 }
 // items the owner gave you (js/ident.js gifts): yours whatever your tier. 'all': every one but the tier items

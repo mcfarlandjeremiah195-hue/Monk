@@ -1927,7 +1927,8 @@ setInterval(() => { if (me.tier === 'owner' && net.online) for (const g of given
 // staff get their rank's badge and stick put on once when the rank arrives; the owner has everything unlocked
 setInterval(() => {
   if (!map || !GT_ITEMS.ready) return;
-  if (me.tier === 'owner' && !S.unlockAll) { S.unlockAll = true; save('unlockAll'); setUnlockAll(true); refreshWardrobes(); }
+  if (me.tier === 'mod') { setUnlockAll(true); }
+  if ((me.tier === 'owner' || me.tier === 'dev') && !S.unlockAll) { S.unlockAll = true; save('unlockAll'); setUnlockAll(true); refreshWardrobes(); }
   if (!me.tier || store.get('kitTier', '') === me.tier) return;
   store.set('kitTier', me.tier);
   cosApi.set('badge', `${me.tier}badge`);

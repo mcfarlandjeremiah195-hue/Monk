@@ -106,6 +106,7 @@ export class Terminal {
   menuItems() {
     // your staff section, named after your tier (OWNER / DEV / MOD)
     const t = this.api.tier?.() || (this.api.isDev() ? 'dev' : '');
+    if (t === 'owner') return [...MENU, 'OWNER', 'DEV', 'MOD']; // the owner sees every staff page
     return t ? [...MENU, t.toUpperCase()] : MENU;
   }
 
@@ -611,7 +612,7 @@ export class Terminal {
     const x = 260 * s;
     const yRef = { y: 86 * s };
     const item = items[this.menu];
-    const step = STAFF.has(item) ? 44 * s : 46 * s;
+    const step = (STAFF.has(item) ? 44 * s : 46 * s) * (this.menuItems().length > 8 ? 0.78 : 1);
     const line = (t, c = '#c9ffe0') => {
       g.fillStyle = c;
       g.fillText(t, x, yRef.y);
