@@ -1483,35 +1483,13 @@ function idleFrame(dt) {
   camera.quaternion.setFromEuler(_e.set(mover.pitch, mover.yaw, 0, 'YXZ'));
   camera.position.copy(mover.pos);
   if (touch.on && scene.fog) { scene.fog.near = 9000; scene.fog.far = 10000; } // phone: fog off
-  if (touch.on && !phoneJoined) { phoneJoined = true; joinPublic(); } // same public lobby as headsets
-  if (touch.on) { zoneCheck(mover.pos); stumpCheck(mover.pos); pressTap(); }
-  if (touch.on) plainMap();
-  if (touch.on && !ownerBtn) makeOwnerPanel();
-  if (touch.on) phoneInfo();
-}
-// temporary: names what is drawn in the middle of the screen
-const lookRay = new THREE.Raycaster();
-let frontText = '', frontAt = 0;
-function inFront() {
-  if (performance.now() - frontAt < 2000) return frontText;
-  frontAt = performance.now();
-  lookRay.setFromCamera({ x: 0, y: -0.3 }, camera);
-  const hits = [];
-  scene.traverseVisible((o) => {
-    if (!o.isMesh) return;
-    try { o.raycast(lookRay, hits); } catch {}
-  });
-  hits.sort((a, b) => a.distance - b.distance);
-  const seen = new Set();
-  const out = [];
-  for (const h of hits) {
-    if (seen.has(h.object)) continue;
-    seen.add(h.object);
-    const m = [h.object.material].flat()[0];
-    out.push(`${h.object.name || '?'} | ${m.type} ${m.name} | ${h.distance.toFixed(1)}m${m.transparent ? ' clear' : ''}${m.color ? ' #' + m.color.getHexString() : ''}`);
-    if (out.length === 4) break;
+  // phone: join the public lobby on PLAY, and try again if it drops
+  if (touch.on && net.role === 'offline' && performance.now() - phoneJoinAt > 6000) {
+    phoneJoinAt = performance.now();
+    safe(joinPublic);
   }
-  return (frontText = out.join('\n  ') || 'nothing');
+  if (touch.on) { safe(() => zoneCheck(mover.pos)); safe(() => stumpCheck(mover.pos)); safe(pressTap); }
+  if (touch.on && !ownerBtn) makeOwnerPanel();
 }
 // a screen tap presses the in-game button under it (what a monke's finger does in VR)
 const tapRay = new THREE.Raycaster();
@@ -1540,6 +1518,7 @@ function makeOwnerPanel() {
   const draw = () => {
     box.textContent = '';
     el('div', 'This phone’s ID: ' + me.uid, 'font-weight:700;margin-bottom:8px', box);
+    el('div', 'Server: ' + net.role + ' | Last error: ' + lastErr, 'font-size:11px;white-space:pre-wrap;margin-bottom:8px', box);
     if (me.tier !== 'owner') return void el('div', 'This ID is not an owner yet.', '', box);
     const act = (parent, label, fn) => { el('button', label, btnCss, parent).onclick = async () => { say(await fn()); draw(); }; };
     for (const p of game.list()) {
@@ -1570,39 +1549,13 @@ function makeOwnerPanel() {
     if (open) draw();
   };
 }
-// test: phones draw the map in plain colors instead of its own shader
-let plainCount = 0;
-let phoneJoined = false;
-function plainMap() {
-  scene.traverse((o) => {
-    const m = o.material;
-    if (!o.isMesh || !m?.uniforms?.arr0) return;
-    o.material = new THREE.MeshNormalMaterial({ flatShading: true, side: m.side, fog: false });
-    plainCount++;
-  });
-}
-// temporary: shows where phone mode thinks you are
-let infoEl = null, lastErr = 'none';
-let gfxErr = 'none';
-const logErr = console.error.bind(console);
-console.error = (...a) => {
-  if (gfxErr === 'none') {
-    const t = a.map(String).join(' ');
-    const i = t.indexOf('ERROR:');
-    gfxErr = t.slice(0, 120) + (i > 0 ? ' ... ' + t.slice(i, i + 300) : '');
+// keeps one failing part from stopping the whole frame; the latest failure shows in the OWNER menu
+let lastErr = 'none', phoneJoinAt = -1e9;
+function safe(fn) {
+  try { fn(); } catch (e) {
+    const t = String(e?.stack || e).slice(0, 400);
+    if (t !== lastErr) console.warn(lastErr = t);
   }
-  logErr(...a);
-};
-addEventListener('error', (e) => { lastErr = e.message; });
-addEventListener('unhandledrejection', (e) => { lastErr = String(e.reason); });
-function phoneInfo() {
-  if (!infoEl) {
-    infoEl = document.createElement('pre');
-    infoEl.style.cssText = 'position:fixed;left:8px;top:8px;z-index:60;margin:0;color:#000;background:#fffc;font-size:12px;pointer-events:none;white-space:pre-wrap;max-width:90vw';
-    document.body.append(infoEl);
-  }
-  const n = (v) => v.toArray().map((x) => x.toFixed(1)).join(', ');
-  infoEl.textContent = `you: ${n(mover.pos)}\nspawn: ${n(map.spawn.pos)}\nfloor: ${mover.grounded}  killY: ${map.killY}\nzones: ${[...(map.zones?.shown || [])].join(' ') || 'none'}\nerror: ${lastErr}\nplain map parts: ${plainCount}\nserver: ${net.role}\nin front: ${inFront()}\ngraphics: ${gfxErr}\ndrawn: ${renderer.info.render.triangles} triangles, textures per shader: ${renderer.capabilities.maxTextures}`;
 }
 
 // ------------------------------------------------------------------ loop
@@ -1704,50 +1657,95 @@ function loop(time, frame) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (!map) return renderer.render(scene, camera);
-  if (vr && frame) vrFrame(dt, frame);
-  else if (sim) sim.frame(dt);
-  else idleFrame(dt);
-  if (sim) sim.step(dt, now); // pause / time scale
-  else game.update(dt, now);
-
-  if (vr && vrReady) {
-    loco.headWorld(_v);
-    _q.setFromAxisAngle(_w.set(0, 1, 0), loco.yaw).multiply(headQ);
-    _e.setFromQuaternion(_q, 'YXZ');
-    readFingers();
-    avatar.update(dt, _v, _e.y, _e.x, loco.lastHand, null, handWorld, _e.z);
-    if (game.mode === 'paintbrawl' && game.brawl.team.has(game.selfId)) game.brawl.drawKit(game.selfId, _v, _e.y, loco.lastHand, handWorld[0], brawlPull, me.size);
-    pokeWithFingers(dt);
-    huntWatch(loco.lastHand[0]);
-  } else {
-    avatar.update(dt, mover.pos, mover.yaw, mover.pitch, mover.hands, mover.grounded ? mover.groundY : null);
-  }
-  if (!sim) localHands(dt);
-  terminal?.update(dt);
-  notice.update(dt);
-  stumpDetail(camera.getWorldPosition(_shopEye));
-  booth?.update(dt, vr && vrReady); // its countdown only runs while you're in the game
-  boards?.update(dt);
-  wardrobe?.update(dt);
-  if (map.zones?.shown?.has('City')) for (const w of cityWardrobes) w.update(dt);
-  modeSel?.update(dt);
-  mods?.update(dt, { hands: vr && vrReady ? loco.lastHand : null, self: game.selfId });
-  if (shop) {
-    shop.root.visible = !!map.zones?.shown?.has('City');
-    if (shop.root.visible) shop.update(dt, camera.getWorldPosition(_shopEye));
-  }
-  if (mirrors && map.zones?.shown?.has('City')) mirrors.update(camera.getWorldPosition(_shopEye));
-  animateLava(now / 1000);
-  applyWorld();
-  dayNight(now);
-  camera.getWorldPosition(sky.position);
-  if (map.fx) map.fx.phys = map.phys; // (raindrops stop on what's under them)
-  map.fx?.update(dt, sky.position, map.zones?.shown);
-  audio.listen(camera);
-  if (!sim) {
-    camMod.update(dt, camInput());
-    camMod.render();
-  }
+  safe(() => {
+    if (vr && frame) vrFrame(dt, frame);
+    else if (sim) sim.frame(dt);
+    else idleFrame(dt);
+  });
+  safe(() => {
+    if (sim) sim.step(dt, now); // pause / time scale
+    else game.update(dt, now);
+  });
+  safe(() => {
+    if (vr && vrReady) {
+      loco.headWorld(_v);
+      _q.setFromAxisAngle(_w.set(0, 1, 0), loco.yaw).multiply(headQ);
+      _e.setFromQuaternion(_q, 'YXZ');
+      readFingers();
+      avatar.update(dt, _v, _e.y, _e.x, loco.lastHand, null, handWorld, _e.z);
+      if (game.mode === 'paintbrawl' && game.brawl.team.has(game.selfId)) game.brawl.drawKit(game.selfId, _v, _e.y, loco.lastHand, handWorld[0], brawlPull, me.size);
+      pokeWithFingers(dt);
+      huntWatch(loco.lastHand[0]);
+    } else {
+      avatar.update(dt, mover.pos, mover.yaw, mover.pitch, mover.hands, mover.grounded ? mover.groundY : null);
+    }
+  });
+  safe(() => {
+    if (!sim) localHands(dt);
+  });
+  safe(() => {
+    terminal?.update(dt);
+  });
+  safe(() => {
+    notice.update(dt);
+  });
+  safe(() => {
+    stumpDetail(camera.getWorldPosition(_shopEye));
+  });
+  safe(() => {
+    booth?.update(dt, vr && vrReady); // its countdown only runs while you're in the game
+  });
+  safe(() => {
+    boards?.update(dt);
+  });
+  safe(() => {
+    wardrobe?.update(dt);
+  });
+  safe(() => {
+    if (map.zones?.shown?.has('City')) for (const w of cityWardrobes) w.update(dt);
+  });
+  safe(() => {
+    modeSel?.update(dt);
+  });
+  safe(() => {
+    mods?.update(dt, { hands: vr && vrReady ? loco.lastHand : null, self: game.selfId });
+  });
+  safe(() => {
+    if (shop) {
+      shop.root.visible = !!map.zones?.shown?.has('City');
+      if (shop.root.visible) shop.update(dt, camera.getWorldPosition(_shopEye));
+    }
+  });
+  safe(() => {
+    if (mirrors && map.zones?.shown?.has('City')) mirrors.update(camera.getWorldPosition(_shopEye));
+  });
+  safe(() => {
+    animateLava(now / 1000);
+  });
+  safe(() => {
+    applyWorld();
+  });
+  safe(() => {
+    dayNight(now);
+  });
+  safe(() => {
+    camera.getWorldPosition(sky.position);
+  });
+  safe(() => {
+    if (map.fx) map.fx.phys = map.phys; // (raindrops stop on what's under them)
+  });
+  safe(() => {
+    map.fx?.update(dt, sky.position, map.zones?.shown);
+  });
+  safe(() => {
+    audio.listen(camera);
+  });
+  safe(() => {
+    if (!sim) {
+      camMod.update(dt, camInput());
+      camMod.render();
+    }
+  });
   renderer.render(scene, camera);
   if (sim) sim.afterRender(); // photos, render stats
   else camMod.monitor(); // PC VR: the monitor shows the camera's view
