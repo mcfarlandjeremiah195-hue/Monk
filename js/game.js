@@ -575,6 +575,7 @@ export class Game {
       return -1;
     }
     if (keep) this.fileBan(r);
+    if (r.until <= Date.now()) this.banned.delete(r.id); // an unban also lifts the kick's lobby block
     if (r.until <= Date.now()) return 0;
     if (r.id === this.me.uid) {
       this.me.onBanned?.(r); // (the host is the one banned: they leave)

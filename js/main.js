@@ -632,7 +632,7 @@ function banList() {
 // Your own: the latest word a dev gave on you (S.ban - kept when it's over, so an older one can't come back). While it
 // runs: no rooms (joinPublic / joinCode), no game modes (offline, casual), BANNED on every board.
 function myBan() {
-  return S.ban && S.ban.until > Date.now() ? S.ban : null;
+  return null; // no lock-out on their own device (GitHub Pages has no mailbox to deliver an unban): the host decides
 }
 me.ownBan = () => S.ban; // (shown to every host you join: an unban gets round that way)
 // a dev's word on you, from a host or the mailbox
@@ -1759,7 +1759,6 @@ function loop(time, frame) {
     }
   });
   renderer.render(scene, camera);
-  if (touch.on) safe(phoneViewFix);
   if (sim) sim.afterRender(); // photos, render stats
   else camMod.monitor(); // PC VR: the monitor shows the camera's view
 }
