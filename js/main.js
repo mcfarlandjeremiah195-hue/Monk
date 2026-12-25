@@ -1488,6 +1488,30 @@ function idleFrame(dt) {
   if (touch.on && !ownerBtn) makeOwnerPanel();
   if (touch.on) phoneInfo();
 }
+// temporary: names what is drawn in the middle of the screen
+const lookRay = new THREE.Raycaster();
+let frontText = '', frontAt = 0;
+function inFront() {
+  if (performance.now() - frontAt < 2000) return frontText;
+  frontAt = performance.now();
+  lookRay.setFromCamera({ x: 0, y: -0.3 }, camera);
+  const hits = [];
+  scene.traverseVisible((o) => {
+    if (!o.isMesh) return;
+    try { o.raycast(lookRay, hits); } catch {}
+  });
+  hits.sort((a, b) => a.distance - b.distance);
+  const seen = new Set();
+  const out = [];
+  for (const h of hits) {
+    if (seen.has(h.object)) continue;
+    seen.add(h.object);
+    const m = [h.object.material].flat()[0];
+    out.push(`${h.object.name || '?'} | ${m.type} ${m.name} | ${h.distance.toFixed(1)}m${m.transparent ? ' clear' : ''}${m.color ? ' #' + m.color.getHexString() : ''}`);
+    if (out.length === 4) break;
+  }
+  return (frontText = out.join('\n  ') || 'nothing');
+}
 // owner tools for phones (tap OWNER)
 let ownerBtn = null;
 function makeOwnerPanel() {
@@ -1519,6 +1543,11 @@ function makeOwnerPanel() {
       const row = el('div', (b.name || '') + ' ' + b.id, 'margin:6px 0', box);
       act(row, 'UNBAN', async () => ({ msg: (await unbanPlayer(b.id)) ? 'Unbanned' : 'Could not unban' }));
     }
+    act(el('div', '', '', box), 'UNBAN ALL', async () => {
+      let n = 0;
+      for (const b of [...banList()]) if (await unbanPlayer(b.id)) n++;
+      return { msg: 'Unbanned ' + n };
+    });
     const row = el('div', '', 'margin-top:10px', box);
     act(row, 'LAVA', () => { game.toggleLava(); });
     act(row, 'NEW ROUND', () => { game.newRound(); });
@@ -1562,7 +1591,7 @@ function phoneInfo() {
     document.body.append(infoEl);
   }
   const n = (v) => v.toArray().map((x) => x.toFixed(1)).join(', ');
-  infoEl.textContent = `you: ${n(mover.pos)}\nspawn: ${n(map.spawn.pos)}\nfloor: ${mover.grounded}  killY: ${map.killY}\nzones: ${[...(map.zones?.shown || [])].join(' ') || 'none'}\nerror: ${lastErr}\nplain map parts: ${plainCount}\nserver: ${net.role}\ngraphics: ${gfxErr}\ndrawn: ${renderer.info.render.triangles} triangles, textures per shader: ${renderer.capabilities.maxTextures}`;
+  infoEl.textContent = `you: ${n(mover.pos)}\nspawn: ${n(map.spawn.pos)}\nfloor: ${mover.grounded}  killY: ${map.killY}\nzones: ${[...(map.zones?.shown || [])].join(' ') || 'none'}\nerror: ${lastErr}\nplain map parts: ${plainCount}\nserver: ${net.role}\nin front: ${inFront()}\ngraphics: ${gfxErr}\ndrawn: ${renderer.info.render.triangles} triangles, textures per shader: ${renderer.capabilities.maxTextures}`;
 }
 
 // ------------------------------------------------------------------ loop
