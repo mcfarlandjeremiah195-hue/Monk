@@ -1483,11 +1483,13 @@ function idleFrame(dt) {
   camera.quaternion.setFromEuler(_e.set(mover.pitch, mover.yaw, 0, 'YXZ'));
   camera.position.copy(mover.pos);
   if (touch.on && scene.fog) { scene.fog.near = 9000; scene.fog.far = 10000; } // phone: fog off
+  if (touch.on && !phoneJoined) { phoneJoined = true; joinPublic(); } // same public lobby as headsets
   if (touch.on) plainMap();
   if (touch.on) phoneInfo();
 }
 // test: phones draw the map in plain colors instead of its own shader
 let plainCount = 0;
+let phoneJoined = false;
 function plainMap() {
   scene.traverse((o) => {
     const m = o.material;
@@ -1517,7 +1519,7 @@ function phoneInfo() {
     document.body.append(infoEl);
   }
   const n = (v) => v.toArray().map((x) => x.toFixed(1)).join(', ');
-  infoEl.textContent = `you: ${n(mover.pos)}\nspawn: ${n(map.spawn.pos)}\nfloor: ${mover.grounded}  killY: ${map.killY}\nzones: ${[...(map.zones?.shown || [])].join(' ') || 'none'}\nerror: ${lastErr}\nplain map parts: ${plainCount}\ngraphics: ${gfxErr}\ndrawn: ${renderer.info.render.triangles} triangles, textures per shader: ${renderer.capabilities.maxTextures}`;
+  infoEl.textContent = `you: ${n(mover.pos)}\nspawn: ${n(map.spawn.pos)}\nfloor: ${mover.grounded}  killY: ${map.killY}\nzones: ${[...(map.zones?.shown || [])].join(' ') || 'none'}\nerror: ${lastErr}\nplain map parts: ${plainCount}\nserver: ${net.role}\ngraphics: ${gfxErr}\ndrawn: ${renderer.info.render.triangles} triangles, textures per shader: ${renderer.capabilities.maxTextures}`;
 }
 
 // ------------------------------------------------------------------ loop
