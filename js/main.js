@@ -1,3 +1,4 @@
+import { touch, setupTouch } from './touch.js';
 import * as THREE from 'three';
 import { loadGTForest, buildNosWoods } from './maps.js';
 import { loadRealGT } from './realgt.js';
@@ -1469,10 +1470,16 @@ function stumpCheck(head) {
 // Outside VR the page just shows the stump behind the ENTER VR button.
 const NO_INPUT = { mx: 0, mz: 0, jump: false, sprint: false };
 function idleFrame(dt) {
-  mover.update(dt, NO_INPUT);
+  mover.update(dt, touch.on ? touch : NO_INPUT);
   if (mover.pos.y < map.killY) respawn();
-  mover.yaw += dt * 0.08;
-  mover.pitch = -0.08;
+  if (touch.on) {
+    mover.yaw -= touch.lookX * 0.006;
+    mover.pitch = Math.max(-1.3, Math.min(1.3, mover.pitch - touch.lookY * 0.006));
+    touch.lookX = touch.lookY = 0;
+  } else {
+    mover.yaw += dt * 0.08;
+    mover.pitch = -0.08;
+  }
   camera.quaternion.setFromEuler(_e.set(mover.pitch, mover.yaw, 0, 'YXZ'));
   camera.position.copy(mover.pos);
 }
@@ -1635,6 +1642,7 @@ addEventListener('resize', onResize);
 
 // ------------------------------------------------------------------ boot
 ui.bind();
+setupTouch(() => audio.init());
 ui.on('enter', () => {
   enterVR(); // must run straight from the tap
   audio.init();
