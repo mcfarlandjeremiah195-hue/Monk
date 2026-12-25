@@ -364,6 +364,8 @@ export class Game {
       });
     } else if (d.t === 'ban' && e.tier === 'owner') {
       checkBan(d.r).then((r) => r && r.by === e.uid && this.applyBan(r, true)); // the owner in this lobby banned a player ID
+    } else if (d.t === 'ogift' && e.tier === 'owner') {
+      checkGift(d.g).then((x) => x && this.forwardGift(x)); // pass the owner's gift on to that player
     } else if (d.t === 'gifts' && e.uid) {
       this.takeGifts(e, d.gifts).then(() => this.rosterChanged()); // the owner gave them something just now
     } else if (d.t === 'oworld' && e.tier === 'owner') {
@@ -386,6 +388,16 @@ export class Game {
     }
   }
   // their tier (the lists, or one the owner gave them) and the items the owner gave them -> their cosmetics again
+  // gifts and tiers go player to player: GitHub Pages has no mailbox to keep them in
+  deliverGift(g) {
+    if (this.net.role === 'client') this.net.send({ t: 'ogift', g });
+    else this.forwardGift(g);
+  }
+  forwardGift(g) {
+    for (const e of this.ents.values()) if (e.kind === 'human' && e.uid === g.id) this.net.sendTo(e.peerId, { t: 'gift', g });
+    if (g.id === this.me.uid) this.onGift?.(g);
+  }
+
   async takeGifts(e, raw) {
     const list = (await Promise.all((Array.isArray(raw) ? raw : []).slice(0, 300).map(checkGift))).filter((g) => g && g.id === e.uid);
     const g = giftsOf(list);
@@ -489,6 +501,8 @@ export class Game {
       this.onEvent(d);
     } else if (d.t === 'rep' && d.r && this.me.tier) {
       this.me.onReport?.(d.r);
+    } else if (d.t === 'gift') {
+      checkGift(d.g).then((x) => x && this.onGift?.(x));
     } else if (d.t === 'banned') {
       this.me.onBanned?.(d.r); // a dev banned you (main.js checks it's really a dev's)
     } else if (d.t === 'bban' && this.me.tier === 'owner') {
@@ -575,6 +589,7 @@ export class Game {
       return -1;
     }
     if (keep) this.fileBan(r);
+    if (r.until <= Date.now()) this.banned.delete(r.id); // an unban also lifts the kick's lobby block
     if (r.until <= Date.now()) return 0;
     if (r.id === this.me.uid) {
       this.me.onBanned?.(r); // (the host is the one banned: they leave)

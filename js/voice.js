@@ -50,6 +50,7 @@ export function setupVoice(room) {
     for (const t of mic.getAudioTracks()) t.enabled = on;
     btn.textContent = on ? 'MIC: ON' : 'MIC: MUTED';
   };
+  btn.onclick(); // mic on as soon as the game opens (the browser asks permission the first time)
   setInterval(() => {
     const code = mic ? room() : null;
     if (code === joined) return;

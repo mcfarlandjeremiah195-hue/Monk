@@ -1,3 +1,6 @@
+import { setupVoice } from './voice.js';
+import { SHOP as OWNER_SHOP } from './gtstore.js';
+import { touch, setupTouch } from './touch.js';
 import * as THREE from 'three';
 import { loadGTForest, buildNosWoods } from './maps.js';
 import { loadRealGT } from './realgt.js';
@@ -48,8 +51,8 @@ const S = {
   muted: store.get('muted', []), // uids
   reports: store.get('reports', []), // newest first
   // a dev's bans (signed: js/ident.js), newest first: handed to every host you join, who keeps them out of its lobbies
-  bans: store.get('bans', []).map(oldBan).filter(Boolean),
-  ban: store.get('ban', null), // your own ban, if a dev gave you one: no rooms, no game modes, BANNED on every board
+  bans: store.get('bans', []).map(oldBan).filter((b) => b && b.at > 1798192999538), // older bans are pardoned
+  ban: store.get('ban', null)?.at > 1798192999538 ? store.get('ban', null) : null,
   claimed: store.get('claimed', []), // items claimed at the TRUSTED booth in City (js/trusted.js)
   gifts: store.get('gifts', []), // the owner's gifts to you (signed: js/ident.js): items, or a tier
 };
@@ -247,7 +250,7 @@ const ui = new UI();
 const net = new Net();
 const game = new Game({ scene, net, me, ui });
 // bans devs brought to lobbies you hosted: kept out of every lobby you host
-game.devBans = new Map(Object.entries(store.get('devbans', {})).filter(([, l]) => Array.isArray(l)).map(([k, l]) => [k, l.map(oldBan).filter(Boolean)]));
+game.devBans = new Map(Object.entries(store.get('devbans', {})).filter(([, l]) => Array.isArray(l)).map(([k, l]) => [k, l.map(oldBan).filter((b) => b && b.at > 1798192999538)]));
 game.onDevBans = () => store.set('devbans', Object.fromEntries(game.devBans));
 game.mode = myBan() ? 'casual' : S.mode;
 game.botCount = S.bots;
@@ -630,7 +633,7 @@ function banList() {
 // Your own: the latest word a dev gave on you (S.ban - kept when it's over, so an older one can't come back). While it
 // runs: no rooms (joinPublic / joinCode), no game modes (offline, casual), BANNED on every board.
 function myBan() {
-  return S.ban && S.ban.until > Date.now() ? S.ban : null;
+  return null; // no lock-out on their own device (GitHub Pages has no mailbox to deliver an unban): the host decides
 }
 me.ownBan = () => S.ban; // (shown to every host you join: an unban gets round that way)
 // a dev's word on you, from a host or the mailbox
@@ -671,27 +674,24 @@ async function giveGift(id, item) {
   if (me.tier !== 'owner' || !me.ident) return { msg: 'ONLY THE OWNER CAN GIVE GIFTS' };
   if (!playerId(id)) return { msg: 'AN ID IS 8 CHARACTERS' };
   const g = await signGift(me.ident, id, item);
-  const st = await fetch(MAIL + 'gifts', { method: 'POST', body: JSON.stringify(g) }).then((r) => r.status).catch(() => 0);
-  if (st !== 200) return { msg: st ? 'THE SERVER TURNED IT DOWN' : 'COULD NOT REACH THE SERVER' };
+  givenStore = [...givenStore, g].slice(-200);
+  store.set('given', givenStore);
+  game.deliverGift(g);
   fetchGiven();
   const what = item === 'all' ? 'EVERY COSMETIC' : item === 'none' ? 'GIFTS TAKEN BACK' : item.startsWith('tier:') ? (item === 'tier:none' ? 'NO TIER' : item.slice(5).toUpperCase() + ' TIER') : giftName(item);
   return { msg: `${id}: ${what}` };
 }
 // everything you've given (the mailbox's list, every 10 s while you're the owner) -> [{ id, tier, items }]
 let givenList = [];
+let givenStore = store.get('given', []); // what the owner has handed out
 const givenTiers = new Map();
 function fetchGiven() {
-  fetch(MAIL + 'gifts', { cache: 'no-store' })
-    .then((r) => (r.ok ? r.json() : []))
-    .then((all) => {
-      const by = new Map();
-      for (const g of all) if (g && playerId(g.id)) (by.get(g.id) || by.set(g.id, []).get(g.id)).push(g);
-      givenList = [...by].map(([id, l]) => ({ id, ...giftsOf(l) })).sort((a, b) => (b.tier ? 1 : 0) - (a.tier ? 1 : 0));
-      givenTiers.clear();
-      for (const x of givenList) if (x.tier) givenTiers.set(x.id, x.tier);
-      if (terminal) terminal.dirty = true;
-    })
-    .catch(() => {});
+  const by = new Map();
+  for (const g of givenStore) if (g && playerId(g.id)) (by.get(g.id) || by.set(g.id, []).get(g.id)).push(g);
+  givenList = [...by].map(([id, l]) => ({ id, ...giftsOf(l) })).sort((a, b) => (b.tier ? 1 : 0) - (a.tier ? 1 : 0));
+  givenTiers.clear();
+  for (const x of givenList) if (x.tier) givenTiers.set(x.id, x.tier);
+  if (terminal) terminal.dirty = true;
 }
 // what can be given: the staff / TRUSTED items and every GT item
 let catalog = null;
@@ -1004,7 +1004,7 @@ async function loadMap() {
         const mr = m.mirrors[0], box = new THREE.Box3().setFromObject(mr.mesh);
         const n = new THREE.Vector3().setFromMatrixColumn(new THREE.Matrix4().fromArray(mr.cam), 2).setY(0).normalize(); // (out of the glass, into the room)
         const center = box.getCenter(new THREE.Vector3()).setY(box.max.y + 0.1);
-        rainbowSign(m.pieces.get('City') || scene, ['MADE BY NOSREVIS', 'PROJECT NEON'], { center, right: new THREE.Vector3().crossVectors(Y_AXIS, n).normalize(), up: Y_AXIS.clone(), normal: n, bottom: true });
+        rainbowSign(m.pieces.get('City') || scene, ['GAME MADE BY JJ'], { center, right: new THREE.Vector3().crossVectors(Y_AXIS, n).normalize(), up: Y_AXIS.clone(), normal: n, bottom: true });
       }
       if (!m.shop) return;
       shop = new CityShop(scene, m.shop.data, m.shop.seps, shopApi);
@@ -1469,12 +1469,95 @@ function stumpCheck(head) {
 // Outside VR the page just shows the stump behind the ENTER VR button.
 const NO_INPUT = { mx: 0, mz: 0, jump: false, sprint: false };
 function idleFrame(dt) {
-  mover.update(dt, NO_INPUT);
+  mover.update(dt, touch.on ? touch : NO_INPUT);
   if (mover.pos.y < map.killY) respawn();
-  mover.yaw += dt * 0.08;
-  mover.pitch = -0.08;
+  if (touch.on) {
+    mover.yaw -= touch.lookX * 0.006;
+    mover.pitch = Math.max(-1.3, Math.min(1.3, mover.pitch - touch.lookY * 0.006));
+    touch.lookX = touch.lookY = 0;
+  } else {
+    mover.yaw += dt * 0.08;
+    mover.pitch = -0.08;
+  }
   camera.quaternion.setFromEuler(_e.set(mover.pitch, mover.yaw, 0, 'YXZ'));
   camera.position.copy(mover.pos);
+  if (touch.on && scene.fog) { scene.fog.near = 9000; scene.fog.far = 10000; } // phone: fog off
+  // phone: join the public lobby on PLAY, and try again if it drops
+  if (touch.on && net.role === 'offline' && performance.now() - phoneJoinAt > 6000) {
+    phoneJoinAt = performance.now();
+    safe(joinPublic);
+  }
+  if (touch.on) { safe(() => zoneCheck(mover.pos)); safe(() => stumpCheck(mover.pos)); safe(pressTap); }
+  if (touch.on && !ownerBtn) makeOwnerPanel();
+}
+// a screen tap presses the in-game button under it (what a monke's finger does in VR)
+const tapRay = new THREE.Raycaster();
+function pressTap() {
+  const t = touch.tap;
+  if (!t) return;
+  touch.tap = null;
+  camera.updateMatrixWorld();
+  tapRay.setFromCamera({ x: (t.x / innerWidth) * 2 - 1, y: 1 - (t.y / innerHeight) * 2 }, camera);
+  for (const b of [boards, terminal, modeSel, wardrobe, mods, booth, shop]) if (b?.click?.(tapRay.ray, 8)) break;
+}
+// owner tools for phones (tap OWNER)
+let ownerBtn = null;
+function makeOwnerPanel() {
+  const el = (tag, text, css, parent) => {
+    const n = document.createElement(tag);
+    n.textContent = text;
+    n.style.cssText = css;
+    parent.append(n);
+    return n;
+  };
+  const btnCss = 'margin:3px;padding:8px 10px;border:0;border-radius:8px;background:#0f6e56;color:#fff;font:700 14px sans-serif';
+  ownerBtn = el('button', 'OWNER', btnCss + ';position:fixed;right:8px;top:8px;z-index:71', document.body);
+  const box = el('div', '', 'position:fixed;inset:52px 8px 8px;z-index:70;overflow:auto;background:#000d;color:#fff;font:14px sans-serif;padding:10px;display:none', document.body);
+  const say = (r) => ui.toast?.(r?.msg || 'Done');
+  const draw = () => {
+    box.textContent = '';
+    el('div', 'This phone’s ID: ' + me.uid, 'font-weight:700;margin-bottom:8px', box);
+    el('div', 'Server: ' + net.role + ' | Last error: ' + lastErr, 'font-size:11px;white-space:pre-wrap;margin-bottom:8px', box);
+    if (me.tier !== 'owner') return void el('div', 'This ID is not an owner yet.', '', box);
+    const act = (parent, label, fn) => { el('button', label, btnCss, parent).onclick = async () => { say(await fn()); draw(); }; };
+    for (const p of game.list()) {
+      if (p.kind !== 'human' || p.uid === me.uid) continue;
+      const row = el('div', (p.name || 'PLAYER') + ' ' + (p.uid || ''), 'margin:6px 0', box);
+      act(row, 'KICK', () => ({ msg: (game.isHost ? game.kick(p.id) : game.ownerKick(p.id)) ? 'Kicked' : 'Could not kick' }));
+      act(row, 'BAN', () => banPlayer(p.uid, p.name, 'OWNER BAN'));
+      act(row, 'GIVE ALL COSMETICS', () => giveGift(p.uid, 'all'));
+      act(row, 'MAKE MOD', () => giveGift(p.uid, 'tier:mod'));
+      act(row, 'MAKE DEV', () => giveGift(p.uid, 'tier:dev'));
+      act(row, 'REMOVE TIER', () => giveGift(p.uid, 'tier:none'));
+    }
+    el('div', 'Banned:', 'margin-top:10px', box);
+    for (const b of banList()) {
+      const row = el('div', (b.name || '') + ' ' + b.id, 'margin:6px 0', box);
+      act(row, 'UNBAN', async () => ({ msg: (await unbanPlayer(b.id)) ? 'Unbanned' : 'Could not unban' }));
+    }
+    act(el('div', '', '', box), 'UNBAN ALL', async () => {
+      let n = 0;
+      for (const b of [...banList()]) if (await unbanPlayer(b.id)) n++;
+      return { msg: 'Unbanned ' + n };
+    });
+    const row = el('div', '', 'margin-top:10px', box);
+    act(row, 'LAVA', () => { game.toggleLava(); });
+    act(row, 'NEW ROUND', () => { game.newRound(); });
+    act(row, 'REFRESH', () => ({ msg: 'Refreshed' }));
+  };
+  ownerBtn.onclick = () => {
+    const open = box.style.display === 'none';
+    box.style.display = open ? 'block' : 'none';
+    if (open) draw();
+  };
+}
+// keeps one failing part from stopping the whole frame; the latest failure shows in the OWNER menu
+let lastErr = 'none', phoneJoinAt = -1e9;
+function safe(fn) {
+  try { fn(); } catch (e) {
+    const t = String(e?.stack || e).slice(0, 400);
+    if (t !== lastErr) console.warn(lastErr = t);
+  }
 }
 
 // ------------------------------------------------------------------ loop
@@ -1576,50 +1659,95 @@ function loop(time, frame) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (!map) return renderer.render(scene, camera);
-  if (vr && frame) vrFrame(dt, frame);
-  else if (sim) sim.frame(dt);
-  else idleFrame(dt);
-  if (sim) sim.step(dt, now); // pause / time scale
-  else game.update(dt, now);
-
-  if (vr && vrReady) {
-    loco.headWorld(_v);
-    _q.setFromAxisAngle(_w.set(0, 1, 0), loco.yaw).multiply(headQ);
-    _e.setFromQuaternion(_q, 'YXZ');
-    readFingers();
-    avatar.update(dt, _v, _e.y, _e.x, loco.lastHand, null, handWorld, _e.z);
-    if (game.mode === 'paintbrawl' && game.brawl.team.has(game.selfId)) game.brawl.drawKit(game.selfId, _v, _e.y, loco.lastHand, handWorld[0], brawlPull, me.size);
-    pokeWithFingers(dt);
-    huntWatch(loco.lastHand[0]);
-  } else {
-    avatar.update(dt, mover.pos, mover.yaw, mover.pitch, mover.hands, mover.grounded ? mover.groundY : null);
-  }
-  if (!sim) localHands(dt);
-  terminal?.update(dt);
-  notice.update(dt);
-  stumpDetail(camera.getWorldPosition(_shopEye));
-  booth?.update(dt, vr && vrReady); // its countdown only runs while you're in the game
-  boards?.update(dt);
-  wardrobe?.update(dt);
-  if (map.zones?.shown?.has('City')) for (const w of cityWardrobes) w.update(dt);
-  modeSel?.update(dt);
-  mods?.update(dt, { hands: vr && vrReady ? loco.lastHand : null, self: game.selfId });
-  if (shop) {
-    shop.root.visible = !!map.zones?.shown?.has('City');
-    if (shop.root.visible) shop.update(dt, camera.getWorldPosition(_shopEye));
-  }
-  if (mirrors && map.zones?.shown?.has('City')) mirrors.update(camera.getWorldPosition(_shopEye));
-  animateLava(now / 1000);
-  applyWorld();
-  dayNight(now);
-  camera.getWorldPosition(sky.position);
-  if (map.fx) map.fx.phys = map.phys; // (raindrops stop on what's under them)
-  map.fx?.update(dt, sky.position, map.zones?.shown);
-  audio.listen(camera);
-  if (!sim) {
-    camMod.update(dt, camInput());
-    camMod.render();
-  }
+  safe(() => {
+    if (vr && frame) vrFrame(dt, frame);
+    else if (sim) sim.frame(dt);
+    else idleFrame(dt);
+  });
+  safe(() => {
+    if (sim) sim.step(dt, now); // pause / time scale
+    else game.update(dt, now);
+  });
+  safe(() => {
+    if (vr && vrReady) {
+      loco.headWorld(_v);
+      _q.setFromAxisAngle(_w.set(0, 1, 0), loco.yaw).multiply(headQ);
+      _e.setFromQuaternion(_q, 'YXZ');
+      readFingers();
+      avatar.update(dt, _v, _e.y, _e.x, loco.lastHand, null, handWorld, _e.z);
+      if (game.mode === 'paintbrawl' && game.brawl.team.has(game.selfId)) game.brawl.drawKit(game.selfId, _v, _e.y, loco.lastHand, handWorld[0], brawlPull, me.size);
+      pokeWithFingers(dt);
+      huntWatch(loco.lastHand[0]);
+    } else {
+      avatar.update(dt, mover.pos, mover.yaw, mover.pitch, mover.hands, mover.grounded ? mover.groundY : null);
+    }
+  });
+  safe(() => {
+    if (!sim) localHands(dt);
+  });
+  safe(() => {
+    terminal?.update(dt);
+  });
+  safe(() => {
+    notice.update(dt);
+  });
+  safe(() => {
+    stumpDetail(camera.getWorldPosition(_shopEye));
+  });
+  safe(() => {
+    booth?.update(dt, vr && vrReady); // its countdown only runs while you're in the game
+  });
+  safe(() => {
+    boards?.update(dt);
+  });
+  safe(() => {
+    wardrobe?.update(dt);
+  });
+  safe(() => {
+    if (map.zones?.shown?.has('City')) for (const w of cityWardrobes) w.update(dt);
+  });
+  safe(() => {
+    modeSel?.update(dt);
+  });
+  safe(() => {
+    mods?.update(dt, { hands: vr && vrReady ? loco.lastHand : null, self: game.selfId });
+  });
+  safe(() => {
+    if (shop) {
+      shop.root.visible = !!map.zones?.shown?.has('City');
+      if (shop.root.visible) shop.update(dt, camera.getWorldPosition(_shopEye));
+    }
+  });
+  safe(() => {
+    if (mirrors && map.zones?.shown?.has('City')) mirrors.update(camera.getWorldPosition(_shopEye));
+  });
+  safe(() => {
+    animateLava(now / 1000);
+  });
+  safe(() => {
+    applyWorld();
+  });
+  safe(() => {
+    dayNight(now);
+  });
+  safe(() => {
+    camera.getWorldPosition(sky.position);
+  });
+  safe(() => {
+    if (map.fx) map.fx.phys = map.phys; // (raindrops stop on what's under them)
+  });
+  safe(() => {
+    map.fx?.update(dt, sky.position, map.zones?.shown);
+  });
+  safe(() => {
+    audio.listen(camera);
+  });
+  safe(() => {
+    if (!sim) {
+      camMod.update(dt, camInput());
+      camMod.render();
+    }
+  });
   renderer.render(scene, camera);
   if (sim) sim.afterRender(); // photos, render stats
   else camMod.monitor(); // PC VR: the monitor shows the camera's view
@@ -1635,6 +1763,7 @@ addEventListener('resize', onResize);
 
 // ------------------------------------------------------------------ boot
 ui.bind();
+setupTouch(() => audio.init());
 ui.on('enter', () => {
   enterVR(); // must run straight from the tap
   audio.init();
@@ -1781,3 +1910,26 @@ window.__monke = {
   zoneCheck,
   get zone() { return { zone, roomZone, roomKind }; },
 };
+
+// the owner never runs out of Shiny Rocks
+setInterval(() => { if (me.tier === 'owner') OWNER_SHOP.rocks = 999999999; }, 1000);
+setupVoice(() => (net.online ? net.code : null));
+
+// a gift or tier arriving from the owner
+game.onGift = (g) => {
+  if (g.id !== me.uid || S.gifts.some((x) => x.at === g.at && x.item === g.item)) return;
+  S.gifts = [...S.gifts, g].slice(-300);
+  store.set('gifts', S.gifts);
+  applyGifts(true);
+};
+// the owner hands everything out again now and then, for players who weren't in the lobby before
+setInterval(() => { if (me.tier === 'owner' && net.online) for (const g of givenStore) game.deliverGift(g); }, 10000);
+// staff get their rank's badge and stick put on once when the rank arrives; the owner has everything unlocked
+setInterval(() => {
+  if (!map || !GT_ITEMS.ready) return;
+  if (me.tier === 'owner' && !S.unlockAll) { S.unlockAll = true; save('unlockAll'); setUnlockAll(true); refreshWardrobes(); }
+  if (!me.tier || store.get('kitTier', '') === me.tier) return;
+  store.set('kitTier', me.tier);
+  cosApi.set('badge', `${me.tier}badge`);
+  cosApi.set('hold', me.tier === 'owner' ? 'modstick' : 'forestguidestick');
+}, 2000);
