@@ -8,7 +8,7 @@ const FILES = [
   'manifest.webmanifest',
   'icon-192.png',
   'icon-512.png',
-  'js/audio.js', 'js/touch.js',
+  'js/audio.js', 'js/touch.js', 'js/touch.js',
   'js/boards.js',
   'js/camera.js',
   'js/ident.js',
