@@ -1,3 +1,4 @@
+import { viewFix, runViewFix } from './viewfix.js';
 import { touch, setupTouch } from './touch.js';
 import * as THREE from 'three';
 import { loadGTForest, buildNosWoods } from './maps.js';
@@ -1518,6 +1519,7 @@ function makeOwnerPanel() {
   const draw = () => {
     box.textContent = '';
     el('div', 'This phone’s ID: ' + me.uid, 'font-weight:700;margin-bottom:8px', box);
+    el('div', 'View: ' + viewFix.report, 'font-size:13px;margin-bottom:8px', box);
     el('div', 'Server: ' + net.role + ' | Last error: ' + lastErr, 'font-size:11px;white-space:pre-wrap;margin-bottom:8px', box);
     if (me.tier !== 'owner') return void el('div', 'This ID is not an owner yet.', '', box);
     const act = (parent, label, fn) => { el('button', label, btnCss, parent).onclick = async () => { say(await fn()); draw(); }; };
@@ -1548,6 +1550,16 @@ function makeOwnerPanel() {
     box.style.display = open ? 'block' : 'none';
     if (open) draw();
   };
+}
+// phone: a few seconds after PLAY, look for whatever is covering the view and keep it hidden
+let fixAt = 0, fixDone = false;
+function phoneViewFix() {
+  for (const o of viewFix.hidden) o.visible = false;
+  fixAt ||= performance.now() + 5000;
+  if (fixDone || performance.now() < fixAt) return;
+  fixDone = true;
+  runViewFix(THREE, renderer, scene, camera);
+  ui.toast?.('View check done - see OWNER');
 }
 // keeps one failing part from stopping the whole frame; the latest failure shows in the OWNER menu
 let lastErr = 'none', phoneJoinAt = -1e9;
@@ -1747,6 +1759,7 @@ function loop(time, frame) {
     }
   });
   renderer.render(scene, camera);
+  if (touch.on) safe(phoneViewFix);
   if (sim) sim.afterRender(); // photos, render stats
   else camMod.monitor(); // PC VR: the monitor shows the camera's view
 }
