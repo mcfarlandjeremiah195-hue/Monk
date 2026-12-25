@@ -674,27 +674,24 @@ async function giveGift(id, item) {
   if (me.tier !== 'owner' || !me.ident) return { msg: 'ONLY THE OWNER CAN GIVE GIFTS' };
   if (!playerId(id)) return { msg: 'AN ID IS 8 CHARACTERS' };
   const g = await signGift(me.ident, id, item);
-  const st = await fetch(MAIL + 'gifts', { method: 'POST', body: JSON.stringify(g) }).then((r) => r.status).catch(() => 0);
-  if (st !== 200) return { msg: st ? 'THE SERVER TURNED IT DOWN' : 'COULD NOT REACH THE SERVER' };
+  givenStore = [...givenStore, g].slice(-200);
+  store.set('given', givenStore);
+  game.deliverGift(g);
   fetchGiven();
   const what = item === 'all' ? 'EVERY COSMETIC' : item === 'none' ? 'GIFTS TAKEN BACK' : item.startsWith('tier:') ? (item === 'tier:none' ? 'NO TIER' : item.slice(5).toUpperCase() + ' TIER') : giftName(item);
   return { msg: `${id}: ${what}` };
 }
 // everything you've given (the mailbox's list, every 10 s while you're the owner) -> [{ id, tier, items }]
 let givenList = [];
+let givenStore = store.get('given', []); // what the owner has handed out
 const givenTiers = new Map();
 function fetchGiven() {
-  fetch(MAIL + 'gifts', { cache: 'no-store' })
-    .then((r) => (r.ok ? r.json() : []))
-    .then((all) => {
-      const by = new Map();
-      for (const g of all) if (g && playerId(g.id)) (by.get(g.id) || by.set(g.id, []).get(g.id)).push(g);
-      givenList = [...by].map(([id, l]) => ({ id, ...giftsOf(l) })).sort((a, b) => (b.tier ? 1 : 0) - (a.tier ? 1 : 0));
-      givenTiers.clear();
-      for (const x of givenList) if (x.tier) givenTiers.set(x.id, x.tier);
-      if (terminal) terminal.dirty = true;
-    })
-    .catch(() => {});
+  const by = new Map();
+  for (const g of givenStore) if (g && playerId(g.id)) (by.get(g.id) || by.set(g.id, []).get(g.id)).push(g);
+  givenList = [...by].map(([id, l]) => ({ id, ...giftsOf(l) })).sort((a, b) => (b.tier ? 1 : 0) - (a.tier ? 1 : 0));
+  givenTiers.clear();
+  for (const x of givenList) if (x.tier) givenTiers.set(x.id, x.tier);
+  if (terminal) terminal.dirty = true;
 }
 // what can be given: the staff / TRUSTED items and every GT item
 let catalog = null;
@@ -1529,6 +1526,9 @@ function makeOwnerPanel() {
       act(row, 'KICK', () => ({ msg: (game.isHost ? game.kick(p.id) : game.ownerKick(p.id)) ? 'Kicked' : 'Could not kick' }));
       act(row, 'BAN', () => banPlayer(p.uid, p.name, 'OWNER BAN'));
       act(row, 'GIVE ALL COSMETICS', () => giveGift(p.uid, 'all'));
+      act(row, 'MAKE MOD', () => giveGift(p.uid, 'tier:mod'));
+      act(row, 'MAKE DEV', () => giveGift(p.uid, 'tier:dev'));
+      act(row, 'REMOVE TIER', () => giveGift(p.uid, 'tier:none'));
     }
     el('div', 'Banned:', 'margin-top:10px', box);
     for (const b of banList()) {
@@ -1914,3 +1914,13 @@ window.__monke = {
 // the owner never runs out of Shiny Rocks
 setInterval(() => { if (me.tier === 'owner') OWNER_SHOP.rocks = 999999999; }, 1000);
 setupVoice(() => (net.online ? net.code : null));
+
+// a gift or tier arriving from the owner
+game.onGift = (g) => {
+  if (g.id !== me.uid || S.gifts.some((x) => x.at === g.at && x.item === g.item)) return;
+  S.gifts = [...S.gifts, g].slice(-300);
+  store.set('gifts', S.gifts);
+  applyGifts(true);
+};
+// the owner hands everything out again now and then, for players who weren't in the lobby before
+setInterval(() => { if (me.tier === 'owner' && net.online) for (const g of givenStore) game.deliverGift(g); }, 10000);
