@@ -49,8 +49,8 @@ const S = {
   muted: store.get('muted', []), // uids
   reports: store.get('reports', []), // newest first
   // a dev's bans (signed: js/ident.js), newest first: handed to every host you join, who keeps them out of its lobbies
-  bans: store.get('bans', []).map(oldBan).filter(Boolean),
-  ban: store.get('ban', null), // your own ban, if a dev gave you one: no rooms, no game modes, BANNED on every board
+  bans: store.get('bans', []).map(oldBan).filter((b) => b && b.at > 1798190252902), // older bans are pardoned
+  ban: store.get('ban', null)?.at > 1798190252902 ? store.get('ban', null) : null,
   claimed: store.get('claimed', []), // items claimed at the TRUSTED booth in City (js/trusted.js)
   gifts: store.get('gifts', []), // the owner's gifts to you (signed: js/ident.js): items, or a tier
 };
@@ -248,7 +248,7 @@ const ui = new UI();
 const net = new Net();
 const game = new Game({ scene, net, me, ui });
 // bans devs brought to lobbies you hosted: kept out of every lobby you host
-game.devBans = new Map(Object.entries(store.get('devbans', {})).filter(([, l]) => Array.isArray(l)).map(([k, l]) => [k, l.map(oldBan).filter(Boolean)]));
+game.devBans = new Map(Object.entries(store.get('devbans', {})).filter(([, l]) => Array.isArray(l)).map(([k, l]) => [k, l.map(oldBan).filter((b) => b && b.at > 1798190252902)]));
 game.onDevBans = () => store.set('devbans', Object.fromEntries(game.devBans));
 game.mode = myBan() ? 'casual' : S.mode;
 game.botCount = S.bots;
