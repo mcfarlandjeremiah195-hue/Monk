@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nos Monke</title>
+  <meta name="description" content="A Gorilla Tag-style VR fan game. Arms only, don't touch the lava.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='34' r='26' fill='%235b3d2a'/%3E%3Cellipse cx='32' cy='40' rx='17' ry='13' fill='%232a2320'/%3E%3Ccircle cx='24' cy='32' r='5' fill='%23fff'/%3E%3Ccircle cx='40' cy='32' r='5' fill='%23fff'/%3E%3Ccircle cx='24' cy='33' r='2.5'/%3E%3Ccircle cx='40' cy='33' r='2.5'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#04342c">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three.module.min.js",
+      "three/addons/": "./vendor/jsm/",
+      "three-mesh-bvh": "./vendor/three-mesh-bvh.module.js"
+    }
+  }
+  </script>
+  <script src="vendor/peerjs.min.js"></script>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <!-- Browsers only allow VR after a tap, so this one button is the whole "start screen". -->
+  <div id="overlay">
+    <button id="enter">ENTER VR</button>
+    <p id="novr" hidden>No VR headset found. Open this page in the Quest browser, or on PC with SteamVR running.<br>Or watch the game from the <a href="sim.html">spectator sim</a> (fly around, P opens the dev panel).</p>
+    <label id="mappick" hidden>Have <code>gt-forest.glb</code>? Load it: <input id="mapfile" type="file" accept=".glb"></label>
+  </div>
+  <div id="loading">Loading...</div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

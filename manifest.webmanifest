@@ -1,0 +1,14 @@
+{
+  "name": "Nos Monke",
+  "short_name": "Nos Monke",
+  "description": "A Gorilla Tag fan game. Arms only, don't touch the lava.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#9fd3e8",
+  "theme_color": "#04342c",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
