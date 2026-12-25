@@ -1482,6 +1482,7 @@ function idleFrame(dt) {
   }
   camera.quaternion.setFromEuler(_e.set(mover.pitch, mover.yaw, 0, 'YXZ'));
   camera.position.copy(mover.pos);
+  if (touch.on && scene.fog) { scene.fog.near = 9000; scene.fog.far = 10000; } // phone: fog off
   if (touch.on) phoneInfo();
 }
 // temporary: shows where phone mode thinks you are
