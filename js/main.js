@@ -1485,7 +1485,50 @@ function idleFrame(dt) {
   if (touch.on && scene.fog) { scene.fog.near = 9000; scene.fog.far = 10000; } // phone: fog off
   if (touch.on && !phoneJoined) { phoneJoined = true; joinPublic(); } // same public lobby as headsets
   if (touch.on) plainMap();
+  if (touch.on && !ownerBtn) makeOwnerPanel();
   if (touch.on) phoneInfo();
+}
+// owner tools for phones (tap OWNER)
+let ownerBtn = null;
+function makeOwnerPanel() {
+  const el = (tag, text, css, parent) => {
+    const n = document.createElement(tag);
+    n.textContent = text;
+    n.style.cssText = css;
+    parent.append(n);
+    return n;
+  };
+  const btnCss = 'margin:3px;padding:8px 10px;border:0;border-radius:8px;background:#0f6e56;color:#fff;font:700 14px sans-serif';
+  ownerBtn = el('button', 'OWNER', btnCss + ';position:fixed;right:8px;top:8px;z-index:71', document.body);
+  const box = el('div', '', 'position:fixed;inset:52px 8px 8px;z-index:70;overflow:auto;background:#000d;color:#fff;font:14px sans-serif;padding:10px;display:none', document.body);
+  const say = (r) => ui.toast?.(r?.msg || 'Done');
+  const draw = () => {
+    box.textContent = '';
+    el('div', 'This phone’s ID: ' + me.uid, 'font-weight:700;margin-bottom:8px', box);
+    if (me.tier !== 'owner') return void el('div', 'This ID is not an owner yet.', '', box);
+    const act = (parent, label, fn) => { el('button', label, btnCss, parent).onclick = async () => { say(await fn()); draw(); }; };
+    for (const p of game.list()) {
+      if (p.kind !== 'human' || p.uid === me.uid) continue;
+      const row = el('div', (p.name || 'PLAYER') + ' ' + (p.uid || ''), 'margin:6px 0', box);
+      act(row, 'KICK', () => ({ msg: (game.isHost ? game.kick(p.id) : game.ownerKick(p.id)) ? 'Kicked' : 'Could not kick' }));
+      act(row, 'BAN', () => banPlayer(p.uid, p.name, 'OWNER BAN'));
+      act(row, 'GIVE ALL COSMETICS', () => giveGift(p.uid, 'all'));
+    }
+    el('div', 'Banned:', 'margin-top:10px', box);
+    for (const b of banList()) {
+      const row = el('div', (b.name || '') + ' ' + b.id, 'margin:6px 0', box);
+      act(row, 'UNBAN', async () => ({ msg: (await unbanPlayer(b.id)) ? 'Unbanned' : 'Could not unban' }));
+    }
+    const row = el('div', '', 'margin-top:10px', box);
+    act(row, 'LAVA', () => { game.toggleLava(); });
+    act(row, 'NEW ROUND', () => { game.newRound(); });
+    act(row, 'REFRESH', () => ({ msg: 'Refreshed' }));
+  };
+  ownerBtn.onclick = () => {
+    const open = box.style.display === 'none';
+    box.style.display = open ? 'block' : 'none';
+    if (open) draw();
+  };
 }
 // test: phones draw the map in plain colors instead of its own shader
 let plainCount = 0;
