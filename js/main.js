@@ -1486,6 +1486,16 @@ function idleFrame(dt) {
 }
 // temporary: shows where phone mode thinks you are
 let infoEl = null, lastErr = 'none';
+let gfxErr = 'none';
+const logErr = console.error.bind(console);
+console.error = (...a) => {
+  if (gfxErr === 'none') {
+    const t = a.map(String).join(' ');
+    const i = t.indexOf('ERROR:');
+    gfxErr = t.slice(0, 120) + (i > 0 ? ' ... ' + t.slice(i, i + 300) : '');
+  }
+  logErr(...a);
+};
 addEventListener('error', (e) => { lastErr = e.message; });
 addEventListener('unhandledrejection', (e) => { lastErr = String(e.reason); });
 function phoneInfo() {
@@ -1495,7 +1505,7 @@ function phoneInfo() {
     document.body.append(infoEl);
   }
   const n = (v) => v.toArray().map((x) => x.toFixed(1)).join(', ');
-  infoEl.textContent = `you: ${n(mover.pos)}\nspawn: ${n(map.spawn.pos)}\nfloor: ${mover.grounded}  killY: ${map.killY}\nzones: ${[...(map.zones?.shown || [])].join(' ') || 'none'}\nerror: ${lastErr}`;
+  infoEl.textContent = `you: ${n(mover.pos)}\nspawn: ${n(map.spawn.pos)}\nfloor: ${mover.grounded}  killY: ${map.killY}\nzones: ${[...(map.zones?.shown || [])].join(' ') || 'none'}\nerror: ${lastErr}\ngraphics: ${gfxErr}\ndrawn: ${renderer.info.render.triangles} triangles, textures per shader: ${renderer.capabilities.maxTextures}`;
 }
 
 // ------------------------------------------------------------------ loop
