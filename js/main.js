@@ -1482,6 +1482,20 @@ function idleFrame(dt) {
   }
   camera.quaternion.setFromEuler(_e.set(mover.pitch, mover.yaw, 0, 'YXZ'));
   camera.position.copy(mover.pos);
+  if (touch.on) phoneInfo();
+}
+// temporary: shows where phone mode thinks you are
+let infoEl = null, lastErr = 'none';
+addEventListener('error', (e) => { lastErr = e.message; });
+addEventListener('unhandledrejection', (e) => { lastErr = String(e.reason); });
+function phoneInfo() {
+  if (!infoEl) {
+    infoEl = document.createElement('pre');
+    infoEl.style.cssText = 'position:fixed;left:8px;top:8px;z-index:60;margin:0;color:#000;background:#fffc;font-size:12px;pointer-events:none;white-space:pre-wrap;max-width:90vw';
+    document.body.append(infoEl);
+  }
+  const n = (v) => v.toArray().map((x) => x.toFixed(1)).join(', ');
+  infoEl.textContent = `you: ${n(mover.pos)}\nspawn: ${n(map.spawn.pos)}\nfloor: ${mover.grounded}  killY: ${map.killY}\nzones: ${[...(map.zones?.shown || [])].join(' ') || 'none'}\nerror: ${lastErr}`;
 }
 
 // ------------------------------------------------------------------ loop
