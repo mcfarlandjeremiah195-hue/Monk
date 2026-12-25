@@ -633,7 +633,7 @@ function banList() {
 // Your own: the latest word a dev gave on you (S.ban - kept when it's over, so an older one can't come back). While it
 // runs: no rooms (joinPublic / joinCode), no game modes (offline, casual), BANNED on every board.
 function myBan() {
-  return null; // no lock-out on their own device (GitHub Pages has no mailbox to deliver an unban): the host decides
+  return S.ban && S.ban.until > Date.now() ? S.ban : null;
 }
 me.ownBan = () => S.ban; // (shown to every host you join: an unban gets round that way)
 // a dev's word on you, from a host or the mailbox
@@ -1935,7 +1935,3 @@ setInterval(() => {
   cosApi.set('hold', me.tier === 'owner' ? 'modstick' : 'forestguidestick');
 }, 2000);
 
-// the owner repeats every ban and unban to whoever hosts the lobby they're in (there's no mailbox to keep them)
-setInterval(() => { if (me.tier === 'owner' && net.online) for (const r of S.bans.slice(0, 100)) game.applyBan(r, true); }, 8000);
-// a banned player may try to join (that's how an unban reaches them) but never hosts a lobby
-setInterval(() => { if (net.role === 'host' && S.ban && S.ban.until > Date.now()) { net.leave(); ui.toast?.('YOU ARE BANNED'); } }, 1000);

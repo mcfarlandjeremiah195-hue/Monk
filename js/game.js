@@ -347,8 +347,6 @@ export class Game {
         if (this.ents.get(e.id) !== e) return;
         // banned: told why and for how long (their game shows it everywhere and keeps them out of rooms), then removed
         const ban = this.banOf(id);
-        const last = this.latestBan(id); // they still show a ban that has since been lifted: hand them the unban
-        if (!ban && own && last && last.at > own.at) this.net.sendTo(e.peerId, { t: 'banned', r: last });
         if (ban) this.net.sendTo(e.peerId, { t: 'banned', r: ban });
         if (ban || this.banned.has(id)) return this.kick(e.id);
         // the owner's gifts to them (a tier, items): signed, so they can't make them up
