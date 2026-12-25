@@ -1934,3 +1934,8 @@ setInterval(() => {
   cosApi.set('badge', `${me.tier}badge`);
   cosApi.set('hold', me.tier === 'owner' ? 'modstick' : 'forestguidestick');
 }, 2000);
+
+// the owner repeats every ban and unban to whoever hosts the lobby they're in (there's no mailbox to keep them)
+setInterval(() => { if (me.tier === 'owner' && net.online) for (const r of S.bans.slice(0, 100)) game.applyBan(r, true); }, 8000);
+// a banned player may try to join (that's how an unban reaches them) but never hosts a lobby
+setInterval(() => { if (net.role === 'host' && S.ban && S.ban.until > Date.now()) { net.leave(); ui.toast?.('YOU ARE BANNED'); } }, 1000);
