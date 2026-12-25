@@ -1484,6 +1484,7 @@ function idleFrame(dt) {
   camera.position.copy(mover.pos);
   if (touch.on && scene.fog) { scene.fog.near = 9000; scene.fog.far = 10000; } // phone: fog off
   if (touch.on && !phoneJoined) { phoneJoined = true; joinPublic(); } // same public lobby as headsets
+  if (touch.on) { zoneCheck(mover.pos); stumpCheck(mover.pos); pressTap(); }
   if (touch.on) plainMap();
   if (touch.on && !ownerBtn) makeOwnerPanel();
   if (touch.on) phoneInfo();
@@ -1511,6 +1512,16 @@ function inFront() {
     if (out.length === 4) break;
   }
   return (frontText = out.join('\n  ') || 'nothing');
+}
+// a screen tap presses the in-game button under it (what a monke's finger does in VR)
+const tapRay = new THREE.Raycaster();
+function pressTap() {
+  const t = touch.tap;
+  if (!t) return;
+  touch.tap = null;
+  camera.updateMatrixWorld();
+  tapRay.setFromCamera({ x: (t.x / innerWidth) * 2 - 1, y: 1 - (t.y / innerHeight) * 2 }, camera);
+  for (const b of [boards, terminal, modeSel, wardrobe, mods, booth, shop]) if (b?.click?.(tapRay.ray, 8)) break;
 }
 // owner tools for phones (tap OWNER)
 let ownerBtn = null;

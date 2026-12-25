@@ -22,7 +22,7 @@ export function setupTouch(onStart) {
     let move = null, look = null;
     pad.onpointerdown = (e) => {
       pad.setPointerCapture(e.pointerId);
-      const p = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      const p = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now() };
       if (e.clientX < innerWidth / 2) move ||= p; else look ||= p;
     };
     pad.onpointermove = (e) => {
@@ -37,6 +37,9 @@ export function setupTouch(onStart) {
       }
     };
     pad.onpointerup = pad.onpointercancel = (e) => {
+      // a quick tap that didn't drag presses whatever button is under the finger
+      const f = move?.id === e.pointerId ? move : look?.id === e.pointerId ? look : null;
+      if (f && e.type === 'pointerup' && performance.now() - f.t < 300 && Math.hypot(e.clientX - f.sx, e.clientY - f.sy) < 12) touch.tap = { x: e.clientX, y: e.clientY };
       if (move?.id === e.pointerId) { move = null; touch.mx = touch.mz = 0; touch.sprint = false; }
       if (look?.id === e.pointerId) look = null;
     };
