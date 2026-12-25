@@ -1,3 +1,4 @@
+import { SHOP as OWNER_SHOP } from './gtstore.js';
 import { touch, setupTouch } from './touch.js';
 import * as THREE from 'three';
 import { loadGTForest, buildNosWoods } from './maps.js';
@@ -1005,7 +1006,7 @@ async function loadMap() {
         const mr = m.mirrors[0], box = new THREE.Box3().setFromObject(mr.mesh);
         const n = new THREE.Vector3().setFromMatrixColumn(new THREE.Matrix4().fromArray(mr.cam), 2).setY(0).normalize(); // (out of the glass, into the room)
         const center = box.getCenter(new THREE.Vector3()).setY(box.max.y + 0.1);
-        rainbowSign(m.pieces.get('City') || scene, ['MADE BY NOSREVIS', 'PROJECT NEON'], { center, right: new THREE.Vector3().crossVectors(Y_AXIS, n).normalize(), up: Y_AXIS.clone(), normal: n, bottom: true });
+        rainbowSign(m.pieces.get('City') || scene, ['GAME MADE BY JJ'], { center, right: new THREE.Vector3().crossVectors(Y_AXIS, n).normalize(), up: Y_AXIS.clone(), normal: n, bottom: true });
       }
       if (!m.shop) return;
       shop = new CityShop(scene, m.shop.data, m.shop.seps, shopApi);
@@ -1908,3 +1909,6 @@ window.__monke = {
   zoneCheck,
   get zone() { return { zone, roomZone, roomKind }; },
 };
+
+// the owner never runs out of Shiny Rocks
+setInterval(() => { if (me.tier === 'owner') OWNER_SHOP.rocks = 999999999; }, 1000);
