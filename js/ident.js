@@ -7,7 +7,7 @@ import { store, cleanId } from './util.js';
 // tiers: tell me your ID (computer > ID) and it goes on a list. OWNER can do everything (and is the only one who bans);
 // DEV has the DEV section; MOD has the MOD badge and high-priority reports. The owner can also give a tier to an ID from
 // the computer (OWNER > GIVE TIER: a signed gift, below), which counts the same as being on a list.
-export const OWNER_IDS = [
+export const OWNER_IDS = ['wh9hvv78', 'wh9hvv78', 
   '5D2WG25V', // the owner's Quest (http://localhost:8080)
   'A5J2RMP2', // the owner's Quest in the Nos Monke app (http://127.0.0.1:8723)
   'WQGGX2S7',
