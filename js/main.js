@@ -1,3 +1,4 @@
+import { setupXmas2 } from './xmas2.js';
 import { setupVoice } from './voice.js';
 import { setupXmas } from './xmas.js';
 import { touch, setupTouch } from './touch.js';
@@ -1795,3 +1796,5 @@ window.__monke = {
 setupXmas(THREE, scene, camera, () => map);
 
 setupVoice(() => (net.online ? net.code : null));
+
+setupXmas2(THREE, scene, camera, () => map);
