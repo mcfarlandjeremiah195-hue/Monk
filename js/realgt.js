@@ -17,7 +17,7 @@ import { GT_ITEMS } from './gtitems.js';
 
 const LM_GAIN = 2 ** 2.2; // the lightmap is stored at half brightness in gamma space
 // a standalone headset's browser (Quest): the biggest textures shrunk to fit its memory
-const LOW_MEMORY = /OculusBrowser|Quest|Pico/i.test(navigator.userAgent) || new URLSearchParams(location.search).has('lowmem');
+const LOW_MEMORY = /OculusBrowser|Quest|Pico|Android|iPhone|iPad/i.test(navigator.userAgent) || new URLSearchParams(location.search).has('lowmem');
 const LOW_MAX = 1024; // there: no texture-array layer over this many px
 const LOW_BUDGET = 192 * 2 ** 20; // and a part's arrays in at most this many bytes (with mips)
 // ...unless its GPU reads ETC2 (Quest's does): then GT's textures at full size, compressed like GT's own Quest build
@@ -95,6 +95,9 @@ void main() {
   vec3 light = vec3(unlitK);
   if (vUv1.x > -5.0 && lmOn > 0.5) light = mix(texture(lm, vUv1).rgb, texture(lm2, vUv1).rgb, lmLerp) * lmGain;
   gl_FragColor = vec4(col.rgb * light * tint, col.a);
+  #ifndef BLEND
+  gl_FragColor.a = 1.0;
+  #endif
   #include <fog_fragment>
   #include <colorspace_fragment>
 }`;
@@ -113,7 +116,7 @@ function arrayMaterial(arrs, u, mode, double) {
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { lmGain: { value: LM_GAIN }, lmOn: { value: u.lm.value ? 1 : 0 }, tint: { value: new THREE.Color(1, 1, 1) } }]),
     vertexShader: VERT,
     fragmentShader: fragFor(arrs.length),
-    defines: { USE_UV1: '', ...(mode === 'cut' ? { CUTOUT: '' } : {}) },
+    defines: { USE_UV1: '', ...(mode === 'blend' ? { BLEND: '' } : {}), ...(mode === 'cut' ? { CUTOUT: '' } : {}) },
     vertexColors: true,
     fog: true,
     side: double ? THREE.DoubleSide : THREE.FrontSide,
