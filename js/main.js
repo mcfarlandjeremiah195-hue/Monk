@@ -1,3 +1,4 @@
+import { setupXmas } from './xmas.js';
 import { touch, setupTouch } from './touch.js';
 import * as THREE from 'three';
 import { loadGTForest, buildNosWoods } from './maps.js';
@@ -1789,3 +1790,5 @@ window.__monke = {
   zoneCheck,
   get zone() { return { zone, roomZone, roomKind }; },
 };
+
+setupXmas(THREE, scene, camera, () => map);
