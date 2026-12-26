@@ -591,7 +591,7 @@ export class Terminal {
     g.fillStyle = '#7dffb6';
     g.fillText('NOS MONKE OS', 24 * s, 18 * s);
     g.textAlign = 'right';
-    g.fillText(`${st.room}  ${st.players}P`, W - 24 * s, 18 * s);
+    g.fillText(`${st.room}  PLAYERS ON: ${api.players ? api.players().filter((p) => !p.bot).length : st.players}`, W - 24 * s, 18 * s);
     g.textAlign = 'left';
     g.fillStyle = 'rgba(125,255,182,0.35)';
     g.fillRect(24 * s, 64 * s, W - 48 * s, 3 * s);
