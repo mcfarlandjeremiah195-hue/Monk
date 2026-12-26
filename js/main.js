@@ -51,8 +51,8 @@ const S = {
   muted: store.get('muted', []), // uids
   reports: store.get('reports', []), // newest first
   // a dev's bans (signed: js/ident.js), newest first: handed to every host you join, who keeps them out of its lobbies
-  bans: store.get('bans', []).map(oldBan).filter((b) => b && b.at > 1798192999538), // older bans are pardoned
-  ban: store.get('ban', null)?.at > 1798192999538 ? store.get('ban', null) : null,
+  bans: [], // bans are off
+  ban: null, // bans are off
   claimed: store.get('claimed', []), // items claimed at the TRUSTED booth in City (js/trusted.js)
   gifts: store.get('gifts', []), // the owner's gifts to you (signed: js/ident.js): items, or a tier
 };
@@ -250,7 +250,7 @@ const ui = new UI();
 const net = new Net();
 const game = new Game({ scene, net, me, ui });
 // bans devs brought to lobbies you hosted: kept out of every lobby you host
-game.devBans = new Map(Object.entries(store.get('devbans', {})).filter(([, l]) => Array.isArray(l)).map(([k, l]) => [k, l.map(oldBan).filter((b) => b && b.at > 1798192999538)]));
+game.devBans = new Map(); // bans are off
 game.onDevBans = () => store.set('devbans', Object.fromEntries(game.devBans));
 game.mode = myBan() ? 'casual' : S.mode;
 game.botCount = S.bots;
@@ -578,6 +578,7 @@ function applyWorld() {
 // them - telling their game, which keeps them out of every room until it's over. Each ban on the same ID is longer than
 // the last: 1 hour, then 1 day, 2 days, 3 days... -> { msg } for the computer screen
 async function banPlayer(id, name, why) {
+  return { msg: 'BANS ARE OFF' };
   if (me.tier !== 'owner' || !me.ident) return { msg: 'ONLY THE OWNER CAN BAN' };
   if (!playerId(id)) return { msg: 'AN ID IS 8 CHARACTERS' };
   if (isOwnerId(id)) return { msg: "THE OWNER CAN'T BE BANNED" };
