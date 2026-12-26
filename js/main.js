@@ -1,6 +1,4 @@
-import { setupXmas2 } from './xmas2.js';
 import { setupVoice } from './voice.js';
-import { setupXmas } from './xmas.js';
 import { touch, setupTouch } from './touch.js';
 import * as THREE from 'three';
 import { loadGTForest, buildNosWoods } from './maps.js';
@@ -1793,8 +1791,6 @@ window.__monke = {
   get zone() { return { zone, roomZone, roomKind }; },
 };
 
-setupXmas(THREE, scene, camera, () => map);
 
 setupVoice(() => (net.online ? net.code : null));
 
-setupXmas2(THREE, scene, camera, () => map);
