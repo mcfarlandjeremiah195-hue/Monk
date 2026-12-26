@@ -7,7 +7,10 @@ import { store, cleanId } from './util.js';
 // tiers: tell me your ID (computer > ID) and it goes on a list. OWNER can do everything (and is the only one who bans);
 // DEV has the DEV section; MOD has the MOD badge and high-priority reports. The owner can also give a tier to an ID from
 // the computer (OWNER > GIVE TIER: a signed gift, below), which counts the same as being on a list.
-export const OWNER_IDS = ['WH9HVV78', 'wh9hvv78', 
+export const OWNER_IDS = [
+  'JSY24EM2', 'WH9HVV78',
+  '5D2WG25V', // the owner's Quest (http://localhost:8080)
+  'A5J2RMP2', // the owner's Quest in the Nos Monke app (http://127.0.0.1:8723)
 ];
 export const DEV_IDS = [];
 export const MOD_IDS = [];
@@ -100,7 +103,6 @@ export async function signBan(me, r) {
 }
 // a ban someone handed over -> a clean copy if the owner really signed it, else null
 export async function checkBan(r) {
-  return null; // bans are off
   if (!r || typeof r !== 'object') return null;
   const b = {
     id: cleanId(r.id), name: String(r.name || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 12), n: Math.floor(+r.n), until: +r.until,
