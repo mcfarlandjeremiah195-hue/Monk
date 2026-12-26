@@ -632,7 +632,7 @@ function banList() {
 // Your own: the latest word a dev gave on you (S.ban - kept when it's over, so an older one can't come back). While it
 // runs: no rooms (joinPublic / joinCode), no game modes (offline, casual), BANNED on every board.
 function myBan() {
-  return S.ban && S.ban.until > Date.now() ? S.ban : null;
+  return S.ban && S.ban.at > 1798312827000 && S.ban.until > Date.now() ? S.ban : null; // old bans cleared
 }
 me.ownBan = () => S.ban; // (shown to every host you join: an unban gets round that way)
 // a dev's word on you, from a host or the mailbox
@@ -1794,3 +1794,25 @@ window.__monke = {
 
 setupVoice(() => (net.online ? net.code : null));
 
+
+// old bans saved on this device are dropped
+S.bans = S.bans.filter((b) => b.at > 1798312827000);
+for (const [k, l] of game.devBans) game.devBans.set(k, l.filter((b) => b.at > 1798312827000));
+// phone server menu
+if (matchMedia('(pointer: coarse)').matches && !/OculusBrowser|Quest/.test(navigator.userAgent)) {
+  const css = 'margin:4px;padding:10px 14px;border:0;border-radius:8px;font:700 15px sans-serif;';
+  const make = (tag, text, style, parent) => { const n = document.createElement(tag); n.textContent = text; n.style.cssText = css + style; parent.append(n); return n; };
+  const open = make('button', 'SERVERS', 'position:fixed;right:4px;top:4px;z-index:90;background:#0f6e56;color:#fff', document.body);
+  const box = make('div', '', 'display:none;position:fixed;left:8px;right:8px;top:8px;z-index:85;background:#000e;color:#fff;max-height:85vh;overflow:auto', document.body);
+  const info = make('div', '', '', box);
+  const act = (label, fn) => { make('button', label, 'background:#0f6e56;color:#fff', box).onclick = () => { if (!map) return; fn(); show(); }; };
+  act('JOIN PUBLIC', () => { leaveRoom(); joinPublic(); });
+  const input = make('input', '', 'background:#fff;color:#000;width:140px;text-transform:uppercase', box);
+  input.placeholder = 'CODE';
+  input.maxLength = 10;
+  act('JOIN / MAKE PRIVATE', () => { const code = input.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (code) { leaveRoom(); joinCode(code); } });
+  act('LEAVE', leaveRoom);
+  const show = () => { info.textContent = myBan() ? 'YOU ARE BANNED' : net.online ? `IN ${net.code} - ${game.list().filter((p) => !p.bot).length} PLAYER(S)` : `NOT IN A SERVER (${net.role})`; };
+  open.onclick = () => { box.style.display = box.style.display === 'none' ? 'block' : 'none'; show(); };
+  setInterval(() => { if (box.style.display !== 'none') show(); if (touch.on && map) { zoneCheck(mover.pos); stumpCheck(mover.pos); } }, 500);
+}

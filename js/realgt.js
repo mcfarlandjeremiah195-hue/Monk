@@ -24,7 +24,7 @@ const LOW_BUDGET = 192 * 2 ** 20; // and a part's arrays in at most this many by
 // (tools/etc2.mjs). ?etc / ?noetc force it on / off.
 const ETC = (() => {
   const q = new URLSearchParams(location.search);
-  if (q.has('noetc') || !(LOW_MEMORY || q.has('etc'))) return false;
+  if (q.has('noetc')) return false; // the files only carry compressed textures
   try {
     const gl = document.createElement('canvas').getContext('webgl2');
     const ok = !!gl?.getExtension('WEBGL_compressed_texture_etc');

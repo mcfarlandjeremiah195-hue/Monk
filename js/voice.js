@@ -1,7 +1,7 @@
 // Voice chat: everyone in a lobby who turns MIC on calls each other directly (PeerJS).
 export function setupVoice(room) {
   const btn = document.createElement('button');
-  btn.style.cssText = 'position:fixed;right:8px;top:56px;z-index:80;padding:10px 14px;border:0;border-radius:8px;background:#0f6e56;color:#fff;font:700 14px sans-serif';
+  btn.style.cssText = 'position:fixed;right:8px;top:64px;z-index:80;padding:10px 14px;border:0;border-radius:8px;background:#0f6e56;color:#fff;font:700 14px sans-serif';
   btn.textContent = 'MIC: OFF';
   document.body.append(btn);
   let mic = null, on = false, peer = null, joined = null;
