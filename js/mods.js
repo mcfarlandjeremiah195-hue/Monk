@@ -11,6 +11,8 @@ import { audio } from './audio.js';
 const MODS = [
   ['steamArms', 'STEAM LONG ARMS', 0, 'WORLD SCALE 1.1X', 'arms'],
   ['longArms', 'LONG ARMS', 0, 'BIGGER MONKE 1.3X', 'arms'],
+  ['bigMonke', 'BIG MONKE', 0, '2X SIZE', 'arms'],
+  ['smallMonke', 'SMALL MONKE', 0, 'HALF SIZE', 'arms'],
   ['platforms', 'PLATFORMS', 1, 'HOLD GRIP'],
   ['fly', 'FLY', 1, 'HOLD RIGHT A'],
   ['noclip', 'NOCLIP FLY', 1, 'HOLD RIGHT B'],
@@ -37,7 +39,7 @@ const MODS = [
   ['allOff', 'ALL OFF', 0, 'TURNS EVERY MOD OFF'],
 ].map(([id, name, illegal, how, group]) => ({ id, name, illegal: !!illegal, how, group: group || null }));
 
-const COLS = 3, ROWS = 9;
+const COLS = 3, ROWS = 10;
 const PX = 1400; // canvas pixels across
 // where it goes on the real GT map: the wall at the start of the stump's hallway to City (up its little step), left of
 // GT's arrow sign - the wall's own plane (fitted to its collision: it leans out at the top), the board 5 cm off it
@@ -242,7 +244,7 @@ export class Mods {
   }
   // LONG ARMS: you're this much bigger (js/main.js me.setSize), the world scaled round you
   get armScale() {
-    return this.on.longArms ? 1.3 : 1;
+    return this.on.bigMonke ? 2 : this.on.smallMonke ? 0.5 : this.on.longArms ? 1.3 : 1;
   }
   // STEAM LONG ARMS: SteamVR's world scale (js/main.js me.setSize -> loco.setTrack, the rig): your real moves count
   // this much more and your eyes are that much further apart, so the world looks a little smaller and your hands stay

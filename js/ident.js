@@ -104,7 +104,7 @@ export async function signBan(me, r) {
 }
 // a ban someone handed over -> a clean copy if the owner really signed it, else null
 export async function checkBan(r) {
-  if (+r?.at < 1798312827000) return null; // old bans cleared
+  if (+r?.at < 1798406610000) return null; // old bans cleared
   if (!r || typeof r !== 'object') return null;
   const b = {
     id: cleanId(r.id), name: String(r.name || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, 12), n: Math.floor(+r.n), until: +r.until,

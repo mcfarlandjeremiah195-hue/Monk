@@ -632,7 +632,7 @@ function banList() {
 // Your own: the latest word a dev gave on you (S.ban - kept when it's over, so an older one can't come back). While it
 // runs: no rooms (joinPublic / joinCode), no game modes (offline, casual), BANNED on every board.
 function myBan() {
-  return S.ban && S.ban.at > 1798312827000 && S.ban.until > Date.now() ? S.ban : null; // old bans cleared
+  return S.ban && S.ban.at > 1798406610000 && S.ban.until > Date.now() ? S.ban : null; // old bans cleared
 }
 me.ownBan = () => S.ban; // (shown to every host you join: an unban gets round that way)
 // a dev's word on you, from a host or the mailbox
@@ -1796,8 +1796,8 @@ setupVoice(() => (net.online ? net.code : null));
 
 
 // old bans saved on this device are dropped
-S.bans = S.bans.filter((b) => b.at > 1798312827000);
-for (const [k, l] of game.devBans) game.devBans.set(k, l.filter((b) => b.at > 1798312827000));
+S.bans = S.bans.filter((b) => b.at > 1798406610000);
+for (const [k, l] of game.devBans) game.devBans.set(k, l.filter((b) => b.at > 1798406610000));
 // phone server menu
 if (matchMedia('(pointer: coarse)').matches && !/OculusBrowser|Quest/.test(navigator.userAgent)) {
   const css = 'margin:4px;padding:10px 14px;border:0;border-radius:8px;font:700 15px sans-serif;';
